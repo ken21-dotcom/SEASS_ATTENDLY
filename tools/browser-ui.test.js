@@ -235,6 +235,9 @@ async function main() {
   const reporter = makeReporter();
   const pageErrors = [];
   const failedResponses = [];
+  // Requests the kiosk section fails on purpose, so the global "no failed
+  // requests" check still means something.
+  const expectedResponses = new Set();
   let staticServer = null;
   let api = null;
   let browser = null;
@@ -410,8 +413,159 @@ async function main() {
     reporter.check('student is flagged from the four mandatory absences', sanctionText.includes('Flagged for Sanction'));
     await studentContext.close();
 
+    // ── Kiosk ────────────────────────────────────────────────────
+    const kioskContext = await browser.newContext();
+    // Stand-in for the DigitalPersona Web SDK. The kiosk page loads the real
+    // vendor bundles and cannot scan without them, and no sensor exists in CI,
+    // so the three bundles are served as a fake that records the handlers the
+    // kiosk registers and lets the test deliver one sample.
+    await kioskContext.route('**/vendor/@digitalpersona/**', async route => {
+      const url = route.request().url();
+      if (!url.endsWith('.js')) {
+        await route.continue();
+        return;
+      }
+      const body = url.includes('websdk')
+        ? 'window.WebSdk = { WebChannelOptions: function WebChannelOptions() {} };'
+        : url.includes('/devices/')
+          ? `
+            window.__kioskAcquisitionStarted = false;
+            window.__kioskHandlers = {};
+            window.__kioskDeliverSample = function () {
+              var sample = { samples: [{ Data: 'RklOR0VSUFJJTlQ=' }] };
+              (window.__kioskHandlers.SamplesAcquired || []).forEach(function (fn) { fn(sample); });
+            };
+            window.dp = { devices: {
+              SampleFormat: { Intermediate: 1, PngImage: 2 },
+              FingerprintReader: function FingerprintReader() {
+                this.on = function (name, fn) {
+                  window.__kioskHandlers[name] = window.__kioskHandlers[name] || [];
+                  window.__kioskHandlers[name].push(fn);
+                };
+                this.enumerateDevices = function () { return Promise.resolve([{ id: 'browser-test-reader' }]); };
+                this.startAcquisition = function () {
+                  window.__kioskAcquisitionStarted = true;
+                  setTimeout(function () {
+                    (window.__kioskHandlers.AcquisitionStarted || []).forEach(function (fn) { fn({}); });
+                  }, 0);
+                  return Promise.resolve();
+                };
+                this.stopAcquisition = function () { return Promise.resolve(); };
+              }
+            } };
+          `
+          : '/* no-op stub */';
+      await route.fulfill({ status: 200, contentType: 'application/javascript', body });
+    });
+
+    const checkInUrl = `${apiBase}/attendance/fingerprint`;
+    let checkInPayload = null;
+    await kioskContext.route('**/api/attendance/fingerprint', async route => {
+      checkInPayload = route.request().postDataJSON();
+      expectedResponses.add(checkInUrl);
+      await route.fulfill({
+        status: 503,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          error: {
+            code: 'matching_service_unavailable',
+            message: 'Connection refused by the fingerprint matching service.',
+          },
+        }),
+      });
+    });
+
+    const kiosk = await newPage(kioskContext);
+    await kiosk.goto(`${base}/pages/kiosk.html`, { waitUntil: 'domcontentloaded' });
+    await kiosk.waitForFunction(
+      () => document.getElementById('kioskLock') !== null,
+      null,
+      { timeout: 20000 }
+    );
+    reporter.check(
+      'kiosk starts locked',
+      (await kiosk.textContent('#kioskStationState')) === 'Station locked',
+      await kiosk.textContent('#kioskStationState')
+    );
+
+    await kiosk.fill('#kioskLockEmail', 'browser.admin@example.test');
+    await kiosk.fill('#kioskLockPassword', PASSWORD);
+    await kiosk.click('#kioskLockSubmit');
+    await kiosk.waitForFunction(
+      () => (document.getElementById('kioskOperatorName') || {}).textContent === 'Browser Admin',
+      null,
+      { timeout: 20000 }
+    );
+    reporter.check(
+      'kiosk unlocks for an officer',
+      (await kiosk.textContent('#kioskStationState')) === 'Scanner ready'
+    );
+
+    // Only the live fixture event is inside its check-in window. The list is
+    // filled from the API after the station unlocks, so wait for it.
+    await kiosk.waitForFunction(
+      () => Array.from(document.querySelectorAll('#kioskEvent option'))
+        .some(item => /Browser Live Event/.test(item.textContent)),
+      null,
+      { timeout: 20000 }
+    ).catch(() => {});
+    const liveEventValue = await kiosk.evaluate(() => {
+      const option = Array.from(document.querySelectorAll('#kioskEvent option'))
+        .find(item => /Browser Live Event/.test(item.textContent));
+      return option ? option.value : null;
+    });
+    reporter.check('live fixture event is offered', liveEventValue !== null);
+
+    await kiosk.selectOption('#kioskEvent', liveEventValue);
+    await kiosk.fill('#kioskStudentId', '90077');
+    const scanEnabled = await kiosk.evaluate(() => {
+      const button = document.getElementById('kioskScanBtn');
+      return Boolean(button) && button.disabled === false;
+    });
+    reporter.check('scanning is enabled for a live event', scanEnabled);
+
+    // A live event plus a valid ID opens the reader on its own; the Scan
+    // button is only the manual retry, and once the session runs it sits under
+    // the scanner panel. Fall back to it when auto-start does not happen.
+    let sessionStarted = await kiosk
+      .waitForFunction(() => window.__kioskAcquisitionStarted === true, null, { timeout: 8000 })
+      .then(() => true)
+      .catch(() => false);
+    if (!sessionStarted) {
+      await kiosk.click('#kioskScanBtn');
+      sessionStarted = await kiosk
+        .waitForFunction(() => window.__kioskAcquisitionStarted === true, null, { timeout: 20000 })
+        .then(() => true)
+        .catch(() => false);
+    }
+    reporter.check('scanner session starts for a live event', sessionStarted);
+
+    // One finger placement: the kiosk posts the sample and renders the result.
+    await kiosk.evaluate(() => window.__kioskDeliverSample());
+    await kiosk.waitForSelector('#resultOverlay:not([hidden])', { timeout: 20000 });
+
+    const overlayTitle = (await kiosk.textContent('#resultTitle')).trim();
+    const overlayMessage = (await kiosk.textContent('#resultMessage')).trim();
+    reporter.check('kiosk check-in reports the matching service offline', overlayTitle === 'Matching service offline', overlayTitle);
+    reporter.check(
+      'offline overlay explains what to do',
+      /matching service is not running/i.test(overlayMessage),
+      overlayMessage
+    );
+    reporter.check(
+      'scan posted the selected event and student',
+      Boolean(checkInPayload) && checkInPayload.eventId != null && checkInPayload.studentIdNumber === '90077',
+      JSON.stringify(checkInPayload)
+    );
+    reporter.check(
+      'scan posted the captured fingerprint image',
+      Boolean(checkInPayload) && typeof checkInPayload.image === 'string' && checkInPayload.image.length > 0
+    );
+    await kioskContext.close();
+
     reporter.check('no JavaScript page errors', pageErrors.length === 0, pageErrors.slice(0, 3).join(' | '));
-    reporter.check('no unexpected app or API request failures', failedResponses.length === 0, failedResponses.slice(0, 3).join(' | '));
+    const unexpectedResponses = failedResponses.filter(entry => !expectedResponses.has(entry.split(' ').pop()));
+    reporter.check('no unexpected app or API request failures', unexpectedResponses.length === 0, unexpectedResponses.slice(0, 3).join(' | '));
   } finally {
     if (browser) await browser.close().catch(() => {});
     await stopChild(api?.child);
