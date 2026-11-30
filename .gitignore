@@ -42,3 +42,7 @@ ui-audit/
 # My Skills: begin
 # DESIGN.md
 # My Skills: end
+
+# Local configuration backups: they hold live secrets and must never be committed.
+*.backup
+attendly-backend/config/config.php.*
