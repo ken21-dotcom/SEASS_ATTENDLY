@@ -16,7 +16,7 @@
 
    Depends on:
      node_modules/@digitalpersona/*  WebSdk + dp.devices (page tags)
-     api.js                          api.extractFingerprintTemplate,
+     api.js                          api.encodeFingerprintSample,
                                      api.enrollFingerprint, isApiEnabled
      ui.js                           showToast, refreshGroupedStudentList
      data.js                         getUsers, setUsers, sameId

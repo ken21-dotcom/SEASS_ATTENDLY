@@ -860,7 +860,14 @@ document.addEventListener('DOMContentLoaded', function () {
         setFormBusy(otpForm, true, 'Verifying...');
         try {
           if (isApiEnabled()) {
-            await api.verifyEmailOtp({ otp: otp });
+            // /auth/verify-otp needs the address the code was sent to: the
+            // panel shows it, and the signup field still holds it as a
+            // fallback when the panel was opened by a reload.
+            const otpEmailDisplay = document.getElementById('otpEmailDisplay');
+            const otpEmail = (otpEmailDisplay && otpEmailDisplay.textContent.trim())
+              || (document.getElementById('signup-email-field') || {}).value
+              || '';
+            await api.verifyOtp(String(otpEmail).trim(), otp);
           } else {
             await new Promise(function (resolve) { setTimeout(resolve, 600); });
           }
