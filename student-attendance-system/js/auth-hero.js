@@ -5,7 +5,7 @@
  * Respects prefers-reduced-motion
  */
 
-export function initHeroCarousel(container, slides) {
+function initHeroCarousel(container, slides) {
   if (!container || !slides || !slides.length) return;
 
   // 1. Build the hero HTML structure
@@ -271,7 +271,7 @@ function buildHeroHTML(slides) {
 }
 
 // Slide data (moved out of HTML)
-export const HERO_SLIDES = [
+const HERO_SLIDES = [
   {
     img: 'LOGIN4.webp',
     title: 'Track attendance<br>with <em>a single scan.</em>',
@@ -308,3 +308,10 @@ export const HERO_SLIDES = [
     ]
   }
 ];
+
+// Plain <script src> on login.html and signup.html, so the two symbols auth.js
+// consumes are published on window instead of through the module system.
+// Loading this file as a module made `import` a syntax error in a classic
+// script, which took auth.js down with it.
+window.initHeroCarousel = initHeroCarousel;
+window.HERO_SLIDES = HERO_SLIDES;

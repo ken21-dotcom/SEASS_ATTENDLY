@@ -1,5 +1,3 @@
-import { initHeroCarousel, HERO_SLIDES } from './auth-hero.js';
-
 /* ============================================================
    Authentication — login, signup, password change, session guard
    ------------------------------------------------------------
@@ -149,6 +147,47 @@ async function requireServerAuth(role) {
 }
 
 /**
+ * Sign in through the API and enter the app.
+ *
+ * The API is the only source of truth. A local row with a matching password
+ * must never rescue a failed request: the account may be pending, deactivated,
+ * or its password changed on another device.
+ *
+ * @param {string} email
+ * @param {string} password
+ * @returns {Promise<boolean>} true when a session was started
+ */
+async function loginWithCredentials(email, password) {
+  if (!isApiEnabled()) {
+    if (typeof showToast === 'function') {
+      showToast('error', 'Sign-in requires the attendance API. Check that the backend is running.');
+    }
+    return false;
+  }
+
+  var response;
+  try {
+    response = await api.login(email, password);
+  } catch (error) {
+    var message = (error && error.message) || 'Invalid email or password.';
+    if (typeof showToast === 'function') showToast('error', message);
+    return false;
+  }
+
+  var user = response && Object.prototype.hasOwnProperty.call(response, 'user')
+    ? response.user
+    : response;
+
+  if (!user || !user.id || !user.role) {
+    if (typeof showToast === 'function') showToast('error', 'Invalid response from server.');
+    return false;
+  }
+
+  await finishLogin(user);
+  return true;
+}
+
+/**
  * Disable a form's submit button while an async request is in flight.
  * @param {HTMLFormElement|null} form
  * @param {boolean} busy
@@ -209,9 +248,14 @@ async function finishLogin(user) {
   notify('success', 'Sign-in successful. Loading dashboard...');
 
   // Hydrate local cache before entering the role page so all views are fresh.
+  // hydrateFromApi() reports which collections synced and which failed; a
+  // partial failure must be visible instead of silently leaving stale data.
   try {
-    if (typeof fetchAppData === 'function') {
-      await fetchAppData();
+    if (typeof hydrateFromApi === 'function') {
+      var hydration = await hydrateFromApi();
+      if (hydration && hydration.failed && hydration.failed.length > 0) {
+        notify('warning', 'Some data could not be loaded: ' + hydration.failed.join(', '));
+      }
     }
   } catch (error) {
     console.error('[login] Could not hydrate data cache:', error);
@@ -232,11 +276,54 @@ async function finishLogin(user) {
    DOMContentLoaded — login, sign-up and password change pages
    ============================================================ */
 
+/**
+ * Create a student account through the API.
+ *
+ * Named rather than inline in the submit handler so the registration contract
+ * can be exercised directly. It normalises what the form collects into what
+ * POST /auth/register expects — canonical program code, the school that owns
+ * that program, lower-cased email — and never creates a local account or a
+ * session: new students stay pending until an administrator approves them.
+ *
+ * @param {object} student form values
+ * @returns {Promise<object|false>} the API response, or false when refused
+ */
+async function registerAccount(student) {
+  const data = student || {};
+  const rawProgram = String(data.program || '').trim();
+  const program = (typeof normalizeProgramCode === 'function'
+    ? normalizeProgramCode(rawProgram)
+    : '') || rawProgram;
+  const department = (typeof departmentForProgram === 'function'
+    ? departmentForProgram(program)
+    : '') || String(data.department || '').trim();
+
+  const payload = {
+    firstName: String(data.firstName || '').trim(),
+    lastName: String(data.lastName || '').trim(),
+    email: String(data.email || '').trim().toLowerCase(),
+    department: department,
+    program: program,
+    yearLevel: String(data.yearLevel || '').trim(),
+    studentIdNumber: String(data.studentIdNumber || '').trim(),
+    block: String(data.block || '').trim(),
+    password: data.password
+  };
+
+  try {
+    return await api.registerStudent(payload);
+  } catch (error) {
+    var message = (error && error.message) || 'Could not create account. Please try again.';
+    if (typeof showToast === 'function') showToast('error', message);
+    return false;
+  }
+}
+
 document.addEventListener('DOMContentLoaded', function () {
   // Initialize hero carousel if present
   const heroContainer = document.getElementById('authHero');
-  if (heroContainer) {
-    initHeroCarousel(heroContainer, HERO_SLIDES);
+  if (heroContainer && typeof initHeroCarousel === 'function') {
+    initHeroCarousel(heroContainer, window.HERO_SLIDES);
   }
 
   // ── Already signed in? Skip the auth screens. ──
@@ -318,27 +405,22 @@ document.addEventListener('DOMContentLoaded', function () {
       setFormBusy(loginForm, true, 'Signing in...');
 
       try {
-        var response;
-        if (isApiEnabled()) {
-          response = await api.login({ email: email, password: password });
-        } else {
-          // Fallback mock login when API is disabled
-          await new Promise(function (resolve) { setTimeout(resolve, 500); });
-          var users = getUsersFromStorage();
-          var found = users.find(function (u) { return u.email.toLowerCase() === email.toLowerCase(); });
-          if (!found) throw new Error('Invalid email or password.');
-          response = { user: found };
+        var signedIn = await loginWithCredentials(email, password);
+        if (signedIn === false) {
+          // loginWithCredentials() already showed the server's reason; mark the
+          // fields so the failure is visible next to the form as well.
+          [emailField, passwordField].forEach(function (field) {
+            if (!field) return;
+            field.classList.add('is-invalid');
+            field.setAttribute('aria-invalid', 'true');
+          });
+          var loginErr = document.getElementById('login-password-error');
+          if (loginErr) {
+            loginErr.textContent = 'Invalid email or password.';
+            loginErr.style.display = 'block';
+          }
+          return;
         }
-
-        var user = response && Object.prototype.hasOwnProperty.call(response, 'user')
-          ? response.user
-          : response;
-
-        if (!user || !user.id || !user.role) {
-          throw new Error('Invalid response from server.');
-        }
-
-        await finishLogin(user);
       } catch (error) {
         console.error('[login] Sign-in error:', error);
         var message = error.message || 'Invalid email or password.';
@@ -358,6 +440,86 @@ document.addEventListener('DOMContentLoaded', function () {
       } finally {
         loginInFlight = false;
         setFormBusy(loginForm, false);
+      }
+    });
+  }
+
+  // ── Change password (temporary password or voluntary) ──
+  const changeForm = document.getElementById('changePasswordForm');
+  if (changeForm) {
+    const changeError = document.getElementById('changePasswordError');
+    const currentField = document.getElementById('change-current-password-field');
+    const newField = document.getElementById('change-new-password-field');
+    const confirmField = document.getElementById('change-confirm-password-field');
+
+    function showChangeError(message) {
+      if (!changeError) return;
+      changeError.textContent = message;
+      changeError.hidden = false;
+    }
+
+    // The cookie is the session; /auth/me proves it is still valid before the
+    // form is revealed, so a signed-out visitor never sees a password form.
+    api.me().then(function (user) {
+      if (!user || !user.id) throw new Error('no session');
+      const accountLine = document.getElementById('changePasswordAccount');
+      if (accountLine && user.email) accountLine.textContent = 'Signed in as ' + user.email;
+      const loading = document.getElementById('changePasswordLoading');
+      if (loading) loading.hidden = true;
+      changeForm.removeAttribute('hidden');
+    }).catch(function () {
+      const loading = document.getElementById('changePasswordLoading');
+      if (loading) loading.hidden = true;
+      const loadError = document.getElementById('changePasswordLoadError');
+      if (loadError) {
+        loadError.textContent = 'Could not verify your session. Please sign in again.';
+        loadError.hidden = false;
+      }
+      const signOut = document.getElementById('changePasswordLogout');
+      if (signOut) signOut.textContent = 'Sign in again';
+    });
+
+    const changeSignOut = document.getElementById('changePasswordLogout');
+    if (changeSignOut) {
+      changeSignOut.addEventListener('click', function (event) {
+        event.preventDefault();
+        api.logout().finally(function () {
+          clearSession();
+          window.location.href = pageUrl('login');
+        });
+      });
+    }
+
+    changeForm.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      if (changeError) changeError.hidden = true;
+
+      const current = currentField ? currentField.value : '';
+      const next = newField ? newField.value : '';
+      const confirm = confirmField ? confirmField.value : '';
+
+      if (!current) { showChangeError('Enter your current password.'); return; }
+      if (next.length < 8 || !/[A-Za-z]/.test(next) || !/[0-9]/.test(next)) {
+        showChangeError('The new password needs 8+ characters, a letter and a number.');
+        return;
+      }
+      if (next !== confirm) { showChangeError('The new passwords do not match.'); return; }
+      if (next === current) { showChangeError('The new password must be different.'); return; }
+
+      setFormBusy(changeForm, true, 'Updating...');
+      try {
+        await api.changePassword(current, next);
+        // The server clears the temporary-password flag; send the user back
+        // through sign-in so the new password is proven to work.
+        clearSession();
+        if (typeof showToast === 'function') {
+          showToast('success', 'Password updated. Please sign in with your new password.');
+        }
+        window.location.href = pageUrl('login');
+      } catch (error) {
+        showChangeError((error && error.message) || 'Could not update the password.');
+      } finally {
+        setFormBusy(changeForm, false);
       }
     });
   }
@@ -409,7 +571,7 @@ document.addEventListener('DOMContentLoaded', function () {
         setFormBusy(forgotForm, true, 'Sending OTP...');
         try {
           if (isApiEnabled()) {
-            await api.forgotPassword({ email: email });
+            await api.forgotPassword(email);
           } else {
             await new Promise(function (resolve) { setTimeout(resolve, 600); });
           }
@@ -466,7 +628,7 @@ document.addEventListener('DOMContentLoaded', function () {
         setFormBusy(forgotForm, true, 'Resetting password...');
         try {
           if (isApiEnabled()) {
-            await api.resetPassword({ email: resetEmailVal, otp: otp, password: newPassword });
+            await api.resetPassword(resetEmailVal, otp, newPassword);
           } else {
             await new Promise(function (resolve) { setTimeout(resolve, 600); });
           }
@@ -624,7 +786,7 @@ document.addEventListener('DOMContentLoaded', function () {
       try {
         var response;
         if (isApiEnabled()) {
-          response = await api.signup({
+          response = await registerAccount({
             firstName: firstName,
             lastName: lastName,
             email: email,
@@ -635,12 +797,18 @@ document.addEventListener('DOMContentLoaded', function () {
             block: block,
             password: password
           });
+          if (response === false) {
+            // registerAccount() already reported the server's message.
+            return;
+          }
         } else {
           await new Promise(function (resolve) { setTimeout(resolve, 600); });
           response = { success: true, requiresVerification: true };
         }
 
-        if (response && response.requiresVerification) {
+        // The API answers {ok:true, message:'OTP Sent'} for a new account, so
+        // a successful registration always means an OTP was mailed.
+        if (response && (response.ok === true || response.requiresVerification === true)) {
           // Show OTP verification panel
           signupForm.style.display = 'none';
           const otpPanel = document.getElementById('otpVerificationPanel');
