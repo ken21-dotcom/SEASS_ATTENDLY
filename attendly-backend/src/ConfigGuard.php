@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 /**
  * ATTENDLY – Configuration guard
  *
@@ -73,34 +73,29 @@ final class ConfigGuard
     /**
      * @param list<string> $problems
      */
-    private static function checkSecret(array &$problems, string $
-ame, string $alue): void
+    private static function checkSecret(array &$problems, string $name, string $value): void
     {
-        $alue = trim($alue);
+        $value = trim($value);
 
-        if ($alue === '') {
-            $problems[] = $
-ame . ' is not set. Export it in the environment before starting the API.';
+        if ($value === '') {
+            $problems[] = $name . ' is not set. Export it in the environment before starting the API.';
             return;
         }
 
-        foreach (self::KNOWN_BAD_SECRETS as $ad) {
-            if (hash_equals($ad, $alue)) {
-                $problems[] = $
-ame . ' is a public, documented, or previously leaked value. Rotate it and set a new random value.';
+        foreach (self::KNOWN_BAD_SECRETS as $bad) {
+            if (hash_equals($bad, $value)) {
+                $problems[] = $name . ' is a public, documented, or previously leaked value. Rotate it and set a new random value.';
                 return;
             }
         }
 
-        if (str_starts_with($alue, 'change-this') || str_starts_with($alue, 'test-')) {
-            $problems[] = $
-ame . ' still contains an example or test placeholder.';
+        if (str_starts_with($value, 'change-this') || str_starts_with($value, 'test-')) {
+            $problems[] = $name . ' still contains an example or test placeholder.';
             return;
         }
 
-        if (strlen($alue) < self::MIN_SECRET_LENGTH) {
-            $problems[] = $
-ame . ' must be at least ' . self::MIN_SECRET_LENGTH . ' characters.';
+        if (strlen($value) < self::MIN_SECRET_LENGTH) {
+            $problems[] = $name . ' must be at least ' . self::MIN_SECRET_LENGTH . ' characters.';
         }
     }
 }
