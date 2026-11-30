@@ -2635,9 +2635,13 @@ final class Repository
     }
 
     /**
-     * Record a check-in. The UNIQUE(event_id, student_id) constraint is
-     * the real duplicate guard — a race between two kiosks is rejected by
-     * MySQL, not by a prior SELECT.
+     * Record a check-in.
+     *
+     * The real duplicate guard is the UNIQUE(event_id, student_id, scan_number)
+     * key added by migration 039 — a race between two kiosks is rejected by
+     * MySQL, not by a prior SELECT. The key covers the scan point rather than
+     * the whole event, because a four_point event stores AM and PM in separate
+     * rows; that is why $scanNumber is part of the INSERT.
      *
      * @param array<string,mixed> $input
      */
