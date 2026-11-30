@@ -129,6 +129,8 @@ function startApiServer(port) {
       ...process.env,
       MATCHING_KEY,
       QR_HMAC_SECRET,
+      // ConfigGuard refuses to boot without a SOAP token.
+      ATTENDLY_SOAP_TOKEN: 'attendly-synthetic-soap-token-0123456789abcdef',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });

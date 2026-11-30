@@ -505,6 +505,9 @@ try {
             'MATCHING_URL' => $matchingUrl,
             'MATCHING_KEY' => 'attendly-synthetic-test-key-0123456789abcdef',
             'QR_HMAC_SECRET' => 'attendly-synthetic-qr-secret-0123456789abcdef',
+            // ConfigGuard refuses to boot without a SOAP token; give the test
+            // server its own synthetic value rather than the leaked default.
+            'ATTENDLY_SOAP_TOKEN' => 'attendly-synthetic-soap-token-0123456789abcdef',
         ])
     );
 
