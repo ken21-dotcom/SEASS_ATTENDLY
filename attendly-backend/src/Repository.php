@@ -1239,7 +1239,7 @@ final class Repository
     }
 
     /** @return array<int,array<string,mixed>> */
-    public function listAttendanceCorrectionRequests(?int $studentId = null): array
+    public function listAttendanceCorrectionRequests(?int $studentId = null, ?int $limit = null, int $offset = 0): array
     {
         $sql = 'SELECT r.id, r.student_id, r.event_id, r.requested_check_in_time, r.reason,
                        (r.proof_image IS NOT NULL AND r.proof_image <> \'\') AS has_proof,
@@ -1252,13 +1252,25 @@ final class Repository
                 JOIN students s ON s.user_id = r.student_id
                 JOIN users u ON u.id = s.user_id
                 JOIN events e ON e.id = r.event_id
-                LEFT JOIN attendance_records a ON a.event_id = r.event_id AND a.student_id = r.student_id';
+                LEFT JOIN attendance_records a
+                    ON a.id = (
+                        SELECT a2.id
+                        FROM attendance_records a2
+                        WHERE a2.event_id = r.event_id AND a2.student_id = r.student_id
+                        ORDER BY a2.check_in_time ASC, a2.id ASC
+                        LIMIT 1
+                    )';
         $params = [];
         if ($studentId !== null) {
             $sql .= ' WHERE r.student_id = :student_id';
             $params['student_id'] = $studentId;
         }
         $sql .= ' ORDER BY r.created_at DESC, r.id DESC';
+        if ($limit !== null) {
+            // Callers clamp these values; cast them so no string can reach
+            // the LIMIT/OFFSET clause.
+            $sql .= ' LIMIT ' . max(1, min(200, $limit)) . ' OFFSET ' . max(0, $offset);
+        }
         $stmt = $this->db->prepare($sql);
         $stmt->execute($params);
         return array_map(static fn(array $row): array => [
@@ -1283,6 +1295,75 @@ final class Repository
             'appliedAt' => $row['applied_at'],
             'date' => substr((string) $row['created_at'], 0, 10),
         ], $stmt->fetchAll());
+    }
+
+    /**
+     * Paginated correction requests belonging to one student.
+     *
+     * @return array{items:array<int,array<string,mixed>>,page:int,limit:int,total:int,totalPages:int,hasMore:bool}
+     */
+    public function listStudentCorrectionRequests(int $studentId, int $page, int $limit): array
+    {
+        $page = max(1, $page);
+        $limit = max(1, min(200, $limit));
+        $offset = ($page - 1) * $limit;
+
+        $count = $this->db->prepare(
+            'SELECT COUNT(*) FROM attendance_correction_requests WHERE student_id = :student_id'
+        );
+        $count->execute(['student_id' => $studentId]);
+        $total = (int) $count->fetchColumn();
+
+        $items = $this->listAttendanceCorrectionRequests($studentId, $limit, $offset);
+
+        return $this->paginate($items, $total, $page, $limit);
+    }
+
+    /**
+     * Withdraw one pending correction request owned by the signed-in student.
+     *
+     * Ownership is part of the lookup, so another student's request id answers
+     * 404 rather than revealing whether it exists.
+     *
+     * @return array{ok:bool,id:int,status:string}
+     */
+    public function withdrawAttendanceCorrectionRequest(int $studentId, int $requestId): array
+    {
+        $this->db->beginTransaction();
+        try {
+            $stmt = $this->db->prepare(
+                'SELECT id, status FROM attendance_correction_requests
+                  WHERE id = :id AND student_id = :student_id
+                  FOR UPDATE'
+            );
+            $stmt->execute(['id' => $requestId, 'student_id' => $studentId]);
+            $request = $stmt->fetch();
+            if ($request === false) {
+                $this->db->rollBack();
+                Response::fail('not_found', 'Correction request not found.', 404);
+            }
+            if ((string) $request['status'] !== 'pending') {
+                $this->db->rollBack();
+                Response::fail('invalid_transition', 'Only pending correction requests can be withdrawn.', 409);
+            }
+
+            $update = $this->db->prepare(
+                "UPDATE attendance_correction_requests
+                    SET status = 'withdrawn',
+                        reviewed_at = NOW(),
+                        review_notes = COALESCE(NULLIF(review_notes, ''), 'Withdrawn by student')
+                  WHERE id = :id AND student_id = :student_id"
+            );
+            $update->execute(['id' => $requestId, 'student_id' => $studentId]);
+            $this->db->commit();
+        } catch (PDOException $error) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $error;
+        }
+
+        return ['ok' => true, 'id' => $requestId, 'status' => 'withdrawn'];
     }
 
     /**
@@ -1963,7 +2044,7 @@ final class Repository
                 // parent. Either way a foreign key blocked the delete.
                 $driverCode = (int) ($e->errorInfo[1] ?? 0);
                 if ($driverCode === 1451 || $driverCode === 1452) {
-                    Response::fail('event_in_use', 'Event has attendance records.', 409);
+                    Response::fail('event_in_use', 'Event has attendance or correction records.', 409);
                 }
             }
             throw $e;
@@ -2001,6 +2082,171 @@ final class Repository
         $stmt = $this->db->prepare($sql);
         $stmt->execute($params);
         return array_map(fn(array $row): array => $this->mapAttendance($row, $lateGraceMinutes), $stmt->fetchAll());
+    }
+
+    /**
+     * Paginated attendance history for one student.
+     *
+     * The union adds one absence row for every non-cancelled event that has
+     * already ended and has no attendance row for this student. Both halves
+     * share sort_time so records and absences page together.
+     *
+     * @return array{items:array<int,array<string,mixed>>,page:int,limit:int,total:int,totalPages:int,hasMore:bool}
+     */
+    public function listStudentAttendance(
+        int $studentId,
+        int $page,
+        int $limit,
+        string $sort = 'date_desc',
+        int $lateGraceMinutes = 15
+    ): array {
+        $page = max(1, $page);
+        $limit = max(1, min(200, $limit));
+        $offset = ($page - 1) * $limit;
+        $direction = $sort === 'date_asc' ? 'ASC' : 'DESC';
+
+        // Resolve the same canonical department the sanction matrix uses, so
+        // absence rows cannot include another department's events.
+        $studentStmt = $this->db->prepare(
+            'SELECT department, program FROM students WHERE user_id = :id LIMIT 1'
+        );
+        $studentStmt->execute(['id' => $studentId]);
+        $studentRow = $studentStmt->fetch();
+        $studentDepartment = '';
+        if ($studentRow !== false) {
+            $studentProgram = $studentRow['program'] ?? null;
+            $studentDepartment = ($studentProgram !== null && trim((string) $studentProgram) !== ''
+                    ? ProgramCatalog::departmentForProgram((string) $studentProgram)
+                    : null)
+                ?? ProgramCatalog::normalizeDepartment((string) ($studentRow['department'] ?? ''))
+                ?? trim((string) ($studentRow['department'] ?? ''));
+        }
+
+        // An event whose end_time is not after start_time ends on the next day.
+        $eventEnd = "CASE
+                WHEN e.end_time <= e.start_time
+                    THEN TIMESTAMP(DATE_ADD(e.event_date, INTERVAL 1 DAY), e.end_time)
+                ELSE TIMESTAMP(e.event_date, e.end_time)
+            END";
+
+        $union = "SELECT
+                a.id AS id,
+                a.event_id,
+                a.student_id,
+                a.check_in_time,
+                a.check_out_time,
+                a.verification_method,
+                a.scan_number,
+                e.event_date,
+                e.start_time,
+                e.end_time,
+                e.name AS event_name,
+                e.public_id AS event_public_id,
+                s.student_id_number,
+                u.public_id AS student_public_id,
+                'record' AS row_type,
+                a.check_in_time AS sort_time
+            FROM (
+                SELECT
+                    student_id,
+                    event_id,
+                    MIN(id) AS id,
+                    MIN(check_in_time) AS check_in_time,
+                    MAX(check_out_time) AS check_out_time,
+                    MIN(scan_number) AS scan_number,
+                    MIN(verification_method) AS verification_method
+                FROM attendance_records
+                WHERE student_id = :student_record
+                GROUP BY student_id, event_id
+            ) a
+            JOIN events e ON e.id = a.event_id
+            JOIN students s ON s.user_id = a.student_id
+            JOIN users u ON u.id = a.student_id
+
+            UNION ALL
+
+            SELECT
+                NULL AS id,
+                e.id AS event_id,
+                :student_absence AS student_id,
+                NULL AS check_in_time,
+                NULL AS check_out_time,
+                NULL AS verification_method,
+                0 AS scan_number,
+                e.event_date,
+                e.start_time,
+                e.end_time,
+                e.name AS event_name,
+                e.public_id AS event_public_id,
+                s.student_id_number,
+                u.public_id AS student_public_id,
+                'absence' AS row_type,
+                $eventEnd AS sort_time
+            FROM events e
+            JOIN students s ON s.user_id = :student_absence_profile
+            JOIN users u ON u.id = s.user_id
+            WHERE e.status <> 'cancelled'
+              AND e.event_type = 'mandatory'
+              AND (
+                  e.target_department IS NULL
+                  OR LOWER(TRIM(e.target_department)) = LOWER(:student_department)
+              )
+              AND NOT EXISTS (
+                  SELECT 1 FROM attendance_records a2
+                  WHERE a2.event_id = e.id AND a2.student_id = :student_absence_check
+              )
+              AND $eventEnd <= NOW()";
+
+        $params = [
+            'student_record' => $studentId,
+            'student_absence' => $studentId,
+            'student_absence_profile' => $studentId,
+            'student_absence_check' => $studentId,
+            'student_department' => $studentDepartment,
+        ];
+
+        $count = $this->db->prepare('SELECT COUNT(*) FROM (' . $union . ') AS page_rows');
+        $count->execute($params);
+        $total = (int) $count->fetchColumn();
+
+        $sql = $union
+            . ' ORDER BY sort_time ' . $direction . ', event_id ' . $direction
+            . ' LIMIT ' . $limit . ' OFFSET ' . $offset;
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
+
+        $items = array_map(function (array $row) use ($lateGraceMinutes): array {
+            if ((string) $row['row_type'] === 'absence') {
+                return [
+                    'id' => null,
+                    'eventId' => (int) $row['event_id'],
+                    'eventPublicId' => $row['event_public_id'] ?? null,
+                    'studentId' => (int) $row['student_id'],
+                    'studentPublicId' => $row['student_public_id'] ?? null,
+                    'studentIdNumber' => $row['student_id_number'] ?? null,
+                    'date' => (string) $row['event_date'],
+                    'time' => null,
+                    'checkOutTime' => null,
+                    'checkOutTimeLabel' => null,
+                    'checkedOut' => false,
+                    'status' => 'absent',
+                    'verificationMethod' => null,
+                    'scanNumber' => 0,
+                    'eventName' => (string) $row['event_name'],
+                    'eventDate' => (string) $row['event_date'],
+                    'eventStartTime' => isset($row['start_time']) ? substr((string) $row['start_time'], 0, 5) : null,
+                    'eventEndTime' => isset($row['end_time']) ? substr((string) $row['end_time'], 0, 5) : null,
+                    'isAbsence' => true,
+                ];
+            }
+
+            $record = $this->mapAttendance($row, $lateGraceMinutes);
+            $record['eventName'] = (string) $row['event_name'];
+            $record['isAbsence'] = false;
+            return $record;
+        }, $stmt->fetchAll());
+
+        return $this->paginate($items, $total, $page, $limit);
     }
 
     /**
@@ -3459,6 +3705,24 @@ final class Repository
             // when this is falsy, so null is the honest value.
             'recurring'   => null,
             'status'      => $row['status'],
+        ];
+    }
+
+    /**
+     * @param array<int,array<string,mixed>> $items
+     * @return array{items:array<int,array<string,mixed>>,page:int,limit:int,total:int,totalPages:int,hasMore:bool}
+     */
+    private function paginate(array $items, int $total, int $page, int $limit): array
+    {
+        $totalPages = $total > 0 ? (int) ceil($total / $limit) : 0;
+
+        return [
+            'items' => $items,
+            'page' => $page,
+            'limit' => $limit,
+            'total' => $total,
+            'totalPages' => $totalPages,
+            'hasMore' => ($page * $limit) < $total,
         ];
     }
 

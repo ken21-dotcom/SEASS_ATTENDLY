@@ -83,12 +83,6 @@
   --shadow-focus: 0 0 0 3px rgba(32, 180, 134, .25);
   --shadow-pop: 0 8px 28px rgba(0,0,0,.4), 0 2px 6px rgba(0,0,0,.2);
 
-  /* The dark suspension fill (#ec5864) is lighter than the light-theme one, so
-     white text drops to 3.42:1 and the near-black label reaches 4.52:1.
-     Probation and warning already use #212529 in app-shell.css. */
-  .badge-suspension-severity {
-    color: #212529;
-  }
 
   /* Bootstrap design tokens — re-theme baseline components so utilities,
      input groups, tabs, alerts, dropdowns etc. follow the theme too. */
@@ -165,31 +159,8 @@
   border-color: var(--color-border-input);
 }
 
-/* Auth form surface — deep brand-green panel, not the slate card fill,
-     so the login/signup split still reads as the JHCSC identity surface. */
-  [data-theme="dark"] .auth-form .input-group {
-    background: #0d221b;
-    border-color: var(--color-border-input);
-    box-shadow: 0 10px 22px rgba(0, 0, 0, 0.24);
-  }
-
-  [data-theme="dark"] .auth-form .input-group:focus-within {
-    border-color: var(--color-border-focus);
-    box-shadow:
-      0 0 0 2px rgba(14, 159, 110, 0.30),
-      0 0 18px rgba(14, 159, 110, 0.24),
-      0 10px 22px rgba(0, 0, 0, 0.24);
-  }
-
-  [data-theme="dark"] .auth-form .form-control:-webkit-autofill,
-  [data-theme="dark"] .auth-form .form-control:-webkit-autofill:hover,
-  [data-theme="dark"] .auth-form .form-control:-webkit-autofill:focus,
-  [data-theme="dark"] .auth-form .form-control:-webkit-autofill:active {
-    -webkit-box-shadow: 0 0 0 30px rgba(13, 34, 27, 0.94) inset, 0 0 0 1px rgba(120, 157, 132, 0.15) inset !important;
-    -webkit-text-fill-color: var(--color-text-heading) !important;
-    border-color: rgba(120, 157, 132, 0.28) !important;
-    background-color: rgba(13, 34, 27, 0.94) !important;
-  }
+/* Auth form fields are themed in the dedicated auth section below so the
+   group, dividers and every state share one token-driven outline. */
 
 [data-theme="dark"] .form-control:focus,
 [data-theme="dark"] .form-select:focus {
@@ -549,6 +520,9 @@
 /* Form panel — deep green-black surface, warm light text */
 :root:not([data-theme="light"]) .auth-page,
 :root[data-theme="dark"] .auth-page {
+  /* The light auth gradient is excluded from reset.css's body rule, so the
+     dark page needs its own flat surface to stay deep green-black. */
+  background: var(--color-bg-body);
   --campus-bark: #ecebe4;
   --campus-fog: #9fb0a6;
   --campus-fog-strong: #71857a;
@@ -585,14 +559,50 @@
   color: #9fb0a6;
 }
 
-/* Form inputs */
+/* Form inputs — the group owns the one outline (see auth.css) and these
+   tokens re-point its fill and divider colour for the dark surface. */
+:root:not([data-theme="light"]) .auth-form .input-group,
+:root[data-theme="dark"] .auth-form .input-group {
+  --field-bg: #18251f;
+  --field-border: var(--color-border-input);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, .24);
+}
+
 :root:not([data-theme="light"]) .auth-form .form-control,
 :root[data-theme="dark"] .auth-form .form-control {
-  background: #18251f;
+  background: var(--field-bg);
   border: 0 !important;
   color: var(--color-text-heading);
   box-shadow: none !important;
   outline: none;
+}
+
+/* Focus needs a light mint edge on the dark panel; the light-theme forest
+   token is too close to the surface to read as a focus state. */
+:root:not([data-theme="light"]) .auth-form .input-group:focus-within,
+:root[data-theme="dark"] .auth-form .input-group:focus-within {
+  --field-border: var(--campus-accent);
+  border-color: var(--field-border);
+  box-shadow:
+    0 0 0 2px rgba(79, 206, 159, .24),
+    0 0 16px rgba(79, 206, 159, .14),
+    0 6px 16px rgba(0, 0, 0, .28);
+}
+
+/* Error beats focus: a focused invalid field keeps the red outline and its
+   dividers stay red instead of flipping to the mint focus edge. */
+:root:not([data-theme="light"]) .auth-form .input-group:has(.is-invalid),
+:root[data-theme="dark"] .auth-form .input-group:has(.is-invalid) {
+  --field-border: var(--campus-risk);
+  border-color: var(--field-border) !important;
+  box-shadow: 0 0 0 2px rgba(248, 113, 113, .16) !important;
+}
+
+:root:not([data-theme="light"]) .auth-form .input-group:has(.form-control:disabled),
+:root[data-theme="dark"] .auth-form .input-group:has(.form-control:disabled),
+:root:not([data-theme="light"]) .auth-form .input-group:has(.form-control[readonly]),
+:root[data-theme="dark"] .auth-form .input-group:has(.form-control[readonly]) {
+  --field-bg: #141f19;
 }
 
 :root:not([data-theme="light"]) .auth-form .form-control::placeholder,
@@ -604,7 +614,7 @@
 :root[data-theme="dark"] .auth-form .form-control:focus,
 :root:not([data-theme="light"]) .auth-form .form-control:focus-visible,
 :root[data-theme="dark"] .auth-form .form-control:focus-visible {
-  background: #18251f;
+  background: var(--field-bg);
   border: 0 !important;
   box-shadow: none !important;
   outline: none;
@@ -620,13 +630,13 @@
   --bs-form-invalid-box-shadow: none;
 }
 
-/* Input group adornments */
+/* Input group adornments — keep the border rules from auth.css so the icon
+   box, eye toggle and select caret share the field's divider colour. */
 :root:not([data-theme="light"]) .auth-form .input-group-text,
 :root[data-theme="dark"] .auth-form .input-group-text {
-    background: #18251f;
-  border: 0 !important;
-    color: var(--campus-fog);
-  }
+  background: var(--field-bg);
+  color: var(--campus-fog);
+}
 
 /* Form labels */
 :root:not([data-theme="light"]) .auth-form .form-label,
@@ -710,8 +720,7 @@
 
 :root:not([data-theme="light"]) .auth-form .auth-select-caret,
 :root[data-theme="dark"] .auth-form .auth-select-caret {
-  background: #18251f;
-  border-color: var(--color-border-input);
+  background: var(--field-bg);
   color: #9fb0a6;
 }
 
@@ -745,6 +754,13 @@
 :root:not([data-theme="light"]) .auth-terms-label,
 :root[data-theme="dark"] .auth-terms-label {
   color: #9fb0a6;
+}
+
+/* Account line on change-password — the light forest fill is only 1.84:1 on
+   the dark panel, so use the mint accent already used for auth links. */
+:root:not([data-theme="light"]) .auth-account-line,
+:root[data-theme="dark"] .auth-account-line {
+  color: var(--campus-accent) !important;
 }
 
 /* Sign-in link — mint on dark, matching the hero accent, with gold hover

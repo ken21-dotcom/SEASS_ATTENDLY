@@ -350,8 +350,20 @@ function approveOfficer(id) {
   changeOfficerStatus(id, 'active', 'Officer approved.');
 }
 
-function deactivateOfficer(id) {
-  if (!confirm('Deactivate this officer? They will be unable to log in.')) return;
+async function deactivateOfficer(id) {
+  var officers = getUsers().filter(function (u) { return u.role === 'ssc-officer'; });
+  var officer = officers.find(function (o) { return sameId(o.id, id); });
+  var officerName = officer ? officer.name : 'this officer';
+  var result = await ConsequenceModal.open({
+    title: 'Deactivate ' + escapeHtml(officerName) + '?',
+    warning: 'This will deactivate the officer\'s account. They will not be able to sign in until reactivated.',
+    reversibility: 'You can reactivate this account at any time. No records are deleted.',
+    requireReason: true,
+    reasonLabel: 'Reason for deactivation (required)',
+    confirmLabel: 'Deactivate officer',
+    tone: 'danger'
+  });
+  if (!result.confirmed) return;
   changeOfficerStatus(id, 'inactive', 'Officer deactivated.');
 }
 
@@ -458,8 +470,20 @@ function approvePendingStudent(id) {
   changeStudentStatus(id, 'active', 'Student registration approved.');
 }
 
-function rejectPendingStudent(id) {
-  if (!confirm('Reject this registration? The student account will be deactivated.')) return;
+async function rejectPendingStudent(id) {
+  var users = getUsers();
+  var student = users.find(function (u) { return sameId(u.id, id); });
+  var studentName = student ? student.name : 'this student';
+  var result = await ConsequenceModal.open({
+    title: 'Reject ' + escapeHtml(studentName) + '\'s registration?',
+    warning: 'This will deactivate the student\'s account. They will not be able to sign in until approved. No records are deleted.',
+    reversibility: 'You can approve this registration later from Manage Students.',
+    requireReason: true,
+    reasonLabel: 'Reason for rejection (required)',
+    confirmLabel: 'Reject registration',
+    tone: 'danger'
+  });
+  if (!result.confirmed) return;
   changeStudentStatus(id, 'inactive', 'Student registration rejected.');
 }
 
@@ -478,8 +502,20 @@ function changeStudentStatus(id, status, successMessage) {
   });
 }
 
-function deactivateStudent(id) {
-  if (!confirm('Deactivate this student? They will be unable to log in.')) return;
+async function deactivateStudent(id) {
+  var users = getUsers();
+  var student = users.find(function (u) { return sameId(u.id, id); });
+  var studentName = student ? student.name : 'this student';
+  var result = await ConsequenceModal.open({
+    title: 'Deactivate ' + escapeHtml(studentName) + '?',
+    warning: 'This will deactivate the student\'s account. They will not be able to sign in until reactivated. Their attendance records are preserved.',
+    reversibility: 'You can reactivate this account at any time. Attendance records are kept.',
+    requireReason: true,
+    reasonLabel: 'Reason for deactivation (required)',
+    confirmLabel: 'Deactivate student',
+    tone: 'danger'
+  });
+  if (!result.confirmed) return;
   changeStudentStatus(id, 'inactive', 'Student deactivated.');
 }
 
@@ -656,7 +692,7 @@ function initAttendanceCorrectionReview() {
         var proof = request.hasProof
           ? '<button class="btn btn-sm btn-outline-secondary correction-proof-btn" type="button" data-proof-id="' + request.id + '"><i class="bi bi-image" aria-hidden="true"></i> View proof</button>'
           : '<span class="correction-proof-missing"><i class="bi bi-image" aria-hidden="true"></i> No proof</span>';
-        return '<tr><td>' + escapeHtml(request.studentName) + '<small class="d-block text-muted">' + escapeHtml(request.studentIdNumber) + '</small></td><td>' + escapeHtml(request.eventName) + '<small class="d-block text-muted">' + escapeHtml(formatDate(request.eventDate)) + '</small></td><td>' + escapeHtml(String(request.requestedCheckInTime || '').replace('T', ' ').slice(0, 16)) + '<small class="d-block text-muted">Current: ' + escapeHtml(request.currentCheckInTime ? String(request.currentCheckInTime).slice(0, 16) : 'No record') + '</small></td><td>' + escapeHtml(request.reason) + '</td><td>' + proof + '</td><td><span class="badge bg-' + (request.status === 'approved' ? 'success' : request.status === 'denied' ? 'danger' : 'secondary') + '">' + escapeHtml(request.status) + '</span></td><td>' + actions + '</td></tr>';
+        return '<tr><td>' + escapeHtml(request.studentName) + '<small class="d-block text-muted">' + escapeHtml(request.studentIdNumber) + '</small></td><td>' + escapeHtml(request.eventName) + '<small class="d-block text-muted">' + escapeHtml(formatDate(request.eventDate)) + '</small></td><td>' + escapeHtml(String(request.requestedCheckInTime || '').replace('T', ' ').slice(0, 16)) + '<small class="d-block text-muted">Current: ' + escapeHtml(request.currentCheckInTime ? String(request.currentCheckInTime).slice(0, 16) : 'No record') + '</small></td><td>' + escapeHtml(request.reason) + '</td><td>' + proof + '</td><td>' + StatusBadge.render('correction', request.status, 'admin') + '</td><td>' + actions + '</td></tr>';
       }).join('') : emptyTableRow(7, 'No correction requests', 'Student requests will appear here.', 'bi-clock-history');
     } catch (error) { tbody.innerHTML = '<tr><td colspan="7" class="text-danger">' + escapeHtml(error.message || 'Could not load requests.') + '</td></tr>'; }
   }
@@ -696,7 +732,7 @@ function loadEventsTable() {
   var tbody = document.getElementById('eventTableBody');
   var empty = document.getElementById('eventsTableEmpty');
   if (!tbody) return;
-  tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">Loading events...</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-4">Loading events...</td></tr>';
 
   var events = getEvents();
   if (!events || !events.length) {
@@ -706,6 +742,8 @@ function loadEventsTable() {
   }
   if (empty) empty.style.display = 'none';
 
+  var today = new Date().toISOString().slice(0, 10);
+
   tbody.innerHTML = events.map(function (ev) {
     var typeLabel = ev.type === 'major' ? 'Major' : 'Minor';
     var mandatoryLabel = ev.mandatory ? 'Mandatory' : 'Optional';
@@ -713,21 +751,25 @@ function loadEventsTable() {
     if (ev.attendanceType === 'in_out') attendanceLabel = '2 Scans';
     else if (ev.attendanceType === 'four_point') attendanceLabel = '4 Scans';
 
+    // Determine event status
+    var status = ev.date < today ? 'Past' :
+                 ev.date === today ? 'Active' : 'Upcoming';
+    var statusClass = status === 'Active' ? 'bg-success text-white' :
+                      status === 'Upcoming' ? 'bg-primary text-white' : 'bg-secondary text-white';
+
     return '<tr>' +
       '<td><strong>' + escapeHtml(ev.name) + '</strong></td>' +
       '<td>' + formatDate(ev.date) + '</td>' +
       '<td>' + (ev.time || '--:--') + '</td>' +
       '<td>' + escapeHtml(ev.location || 'TBA') + '</td>' +
-      '<td>' +
-        '<div class="event-badges">' +
-          '<span class="event-type-badge ' + ev.type + '">' + typeLabel + '</span>' +
-          '<span class="mandatory-badge ' + (ev.mandatory ? 'yes' : 'no') + '">' + mandatoryLabel + '</span>' +
-          '<span class="badge bg-' + (ev.attendanceType === 'single' ? 'info' : ev.attendanceType === 'in_out' ? 'warning' : 'primary') + '">' + attendanceLabel + '</span>' +
-        '</div>' +
-      '</td>' +
+      '<td><span class="event-type-badge ' + ev.type + '">' + typeLabel + '</span></td>' +
+      '<td><span class="badge bg-' + (ev.attendanceType === 'single' ? 'info' : ev.attendanceType === 'in_out' ? 'warning' : 'primary') + '">' + attendanceLabel + '</span></td>' +
+      '<td><span class="badge ' + statusClass + '">' + status + '</span></td>' +
       '<td class="text-end">' +
-        '<button class="btn btn-sm btn-outline-secondary me-1" onclick="editEvent(' + ev.id + ')"><i class="bi bi-pencil"></i> Edit</button>' +
-        '<button class="btn btn-sm btn-outline-danger" onclick="deleteEvent(' + ev.id + ')"><i class="bi bi-trash"></i> Delete</button>' +
+        '<div class="table-actions">' +
+          '<button class="btn btn-sm btn-outline-secondary me-1" onclick="editEvent(' + ev.id + ')"><i class="bi bi-pencil"></i> Edit</button>' +
+          '<button class="btn btn-sm btn-outline-danger" onclick="deleteEvent(' + ev.id + ')"><i class="bi bi-trash"></i> Delete</button>' +
+        '</div>' +
       '</td>' +
     '</tr>';
   }).join('');
@@ -936,11 +978,21 @@ window.editEvent = function(eventId) {
   modal.show();
 };
 
-window.deleteEvent = function(eventId) {
-  if (!confirm('Are you sure you want to delete this event?')) return;
+window.deleteEvent = async function(eventId) {
   const events = getEvents();
-  const attendance = getAttendance();
   const target = events.find(e => sameId(e.id, eventId));
+  const eventName = target ? target.name : 'this event';
+  var result = await ConsequenceModal.open({
+    title: 'Delete ' + escapeHtml(eventName) + '?',
+    warning: 'This event will be permanently removed. Events that already have attendance or correction records cannot be deleted.',
+    reversibility: 'This cannot be undone.',
+    requireReason: true,
+    reasonLabel: 'Reason for deletion (required)',
+    confirmLabel: 'Delete event',
+    tone: 'danger'
+  });
+  if (!result.confirmed) return;
+  const attendance = getAttendance();
   const id = target ? target.id : eventId;
 
   if (isApiEnabled()) {
@@ -1040,7 +1092,14 @@ async function copyStationUrl(id) {
 }
 
 async function deleteStation(id) {
-  if (!confirm('Remove this kiosk station?')) return;
+  var result = await ConsequenceModal.open({
+    title: 'Remove this kiosk station?',
+    reversibility: 'This cannot be undone. The station stops accepting check-ins immediately.',
+    requireReason: true,
+    reasonLabel: 'Reason for removal (required)',
+    confirmLabel: 'Remove station'
+  });
+  if (!result.confirmed) return;
   try {
     await api.deleteStation(id);
     await loadKioskStations();

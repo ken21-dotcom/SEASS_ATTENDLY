@@ -1,0 +1,104 @@
+<?php
+/**
+ * ATTENDLY — Local Configuration
+ * This file is gitignored and never committed.
+ */
+
+return [
+
+    // ─── Database ───────────────────────────────────────────────
+    'db' => [
+        'host'    => '127.0.0.1',
+        'port'    => 3306,
+        'dbname'  => 'attendly_seass_db',
+        'user'    => 'root',
+        'password'=> '',
+        'charset' => 'utf8mb4',
+    ],
+
+    // Used only by `php db/migrate.php`, never by web requests.
+    // Replace these placeholders with a database account that has DDL
+    // privileges on attendly_seass_db.
+    'migration_db' => [
+        'user' => 'attendly_app',
+        'password' => 'attendly_pass',
+    ],
+
+    // ─── Session ────────────────────────────────────────────────
+    'session' => [
+        'cookie_name'  => 'attendly_sid',
+        'cookie_httponly' => true,
+        'cookie_secure'  => false,
+        'cookie_samesite' => 'Lax',
+        'ttl_hours'    => 8,
+    ],
+
+    // ─── CORS ───────────────────────────────────────────────────
+    // Cross-origin development is enabled for the local Vite origin.
+    // Add your phone's current LAN IP here when testing on mobile.
+    'cors' => [
+        'allowed_origins' => [
+            'http://localhost:5173',
+            'http://192.168.254.110:5173',
+            'http://192.168.100.64:5173',
+            'http://172.24.59.173:5173',
+        ],
+        'dev_allow_cors' => true,
+    ],
+
+    // ─── App ────────────────────────────────────────────────────
+    'app' => [
+        'env' => 'development',
+        'api_prefix' => '/api',
+    ],
+
+    // ─── Tunables ───────────────────────────────────────────────
+    'tunables' => [
+        'timezone' => 'Asia/Manila',
+        'late_grace_minutes' => 15,
+        'checkin_open_minutes_before' => 30,
+        'checkin_close_minutes_after' => 360,
+        'checkout_open_minutes_before_end' => 60,
+        'checkout_close_minutes_after_end' => 60,
+    ],
+
+    // ─── Rate limits ─────────────────────────────────────────────
+    // Per-minute request caps for login. The progressive account lockout
+    // (LoginThrottle) applies on top of these after repeated wrong passwords.
+    'rate_limits' => [
+        'login_ip_per_minute' => 200,
+        'login_account_per_minute' => 50,
+    ],
+
+    // ─── Integration Tokens ───────────────────────────────────────
+    // Secret used to authenticate attendance SOAP requests.
+    'soap_api_token' => getenv('ATTENDLY_SOAP_TOKEN') ?: 'attendly-secret-soap-token-2026',
+
+    // ─── Fingerprint matching service ─────────────────────────────
+    // Local SourceAFIS service in tools/matching-service. MATCHING_KEY must be
+    // set in the environment; the PHP process and the service must use the
+    // same value. There is deliberately no literal fallback here: ConfigGuard
+    // refuses to serve requests when the key is missing or a known default.
+    // threshold is the 1:1 kiosk verification score. 30 is safe here because
+    // the typed student ID already scopes the comparison; enrollment's 1:N
+    // duplicate check keeps the Java service's separate threshold of 40.
+    'matching' => [
+        'url' => getenv('MATCHING_URL') ?: 'http://127.0.0.1:8090',
+        'key' => getenv('MATCHING_KEY') ?: '',
+        'threshold' => 30,
+        'timeout_seconds' => 5,
+    ],
+
+    // Dedicated HMAC key for event-scoped QR codes. Must come from the
+    // environment (QR_HMAC_SECRET); ConfigGuard enforces this.
+    'qr_hmac_secret' => getenv('QR_HMAC_SECRET') ?: '',
+
+    // ─── Email (SMTP) ──────────────────────────────────────────────
+    // Gmail SMTP via SSL on port 465. Requires an App Password
+    // (not your regular Gmail password) when 2-FA is enabled.
+    'smtp_host' => 'smtp-relay.brevo.com',
+    'smtp_port' => 587,
+    'smtp_user' => getenv('SMTP_USER') ?: 'c2791f001@smtp-brevo.com',
+    'smtp_pass' => getenv('SMTP_PASS') ?: '***REDACTED***',
+    'email_from' => getenv('EMAIL_FROM') ?: 'xxtheonlyonexx2@gmail.com'
+];

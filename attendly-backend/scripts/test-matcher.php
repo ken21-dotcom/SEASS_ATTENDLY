@@ -26,7 +26,7 @@ $ch = curl_init('http://127.0.0.1:8090/template');
 curl_setopt_array($ch, [
     CURLOPT_RETURNTRANSFER => true,
     CURLOPT_POST => true,
-    CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'X-Matching-Key: attendly-synthetic-test-key'],
+    CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'X-Matching-Key: attendly-synthetic-test-key-0123456789abcdef'],
     CURLOPT_POSTFIELDS => json_encode(['image' => $b64])
 ]);
 $res = curl_exec($ch);

@@ -503,7 +503,8 @@ try {
         $backend,
         array_merge(getenv(), [
             'MATCHING_URL' => $matchingUrl,
-            'MATCHING_KEY' => 'attendly-synthetic-test-key',
+            'MATCHING_KEY' => 'attendly-synthetic-test-key-0123456789abcdef',
+            'QR_HMAC_SECRET' => 'attendly-synthetic-qr-secret-0123456789abcdef',
         ])
     );
 

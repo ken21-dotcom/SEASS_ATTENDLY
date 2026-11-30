@@ -38,3 +38,7 @@ attendly-backend/config/config.php
 # Generated browser-audit screenshots and reports.
 ui-audit/
 *.bak
+
+# My Skills: begin
+# DESIGN.md
+# My Skills: end

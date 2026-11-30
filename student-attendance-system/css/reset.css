@@ -31,7 +31,7 @@ body {
 }
 
 /* Default app background */
-body:not(.student-dashboard-page):not(.student-subpage-page):not(.role-dashboard-page):not(.kiosk-page) {
+body:not(.student-dashboard-page):not(.student-subpage-page):not(.role-dashboard-page):not(.kiosk-page):not(.auth-page) {
   background: var(--color-bg-app);
 }
 

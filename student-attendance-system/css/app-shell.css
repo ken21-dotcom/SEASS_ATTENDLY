@@ -333,8 +333,8 @@ body.student-subpage-page {
 
 .icon-button {
   display: inline-grid;
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
   place-items: center;
   border: 1px solid var(--color-border-default);
   border-radius: var(--radius-circle);
@@ -597,7 +597,7 @@ body.notification-open { overflow: hidden; }
 }
 .global-search .search-clear {
   position: absolute;
-  right: 10px;
+  right: 8px;
   top: 50%;
   transform: translateY(-50%);
   background: none;
@@ -605,8 +605,16 @@ body.notification-open { overflow: hidden; }
   color: var(--color-text-muted);
   font-size: .8rem;
   cursor: pointer;
-  padding: 2px 4px;
+  width: 32px;
+  height: 32px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: var(--radius-circle);
   display: none;
+}
+.global-search .search-clear:hover {
+  background: var(--color-border-default);
+  color: var(--color-text-heading);
 }
 .global-search .search-clear.visible { display: block; }
 .search-results-dropdown {
@@ -727,11 +735,6 @@ body.notification-open { overflow: hidden; }
 .user-dropdown-item.logout { color: var(--color-text-danger); }
 .user-dropdown-item.logout i { color: var(--color-text-danger); }
 
-/* NOTE: the severity-badge rules that used to sit here
-   (.badge-warning-severity / .badge-probation-severity /
-   .badge-suspension-severity and the .badge base) moved to severity.css.
-   They are a data-display component emitted by severityBadge() in ui.js, not
-   page chrome, so they no longer belong in a file about the shell. */
 
 @media (max-width: 650px) {
   .global-search { display: none; }

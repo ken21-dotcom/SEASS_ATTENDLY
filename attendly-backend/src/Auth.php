@@ -17,9 +17,12 @@ namespace Attendly;
 use PDO;
 
 require_once __DIR__ . '/../config/session.php';
+require_once __DIR__ . '/LoginThrottle.php';
 
 final class Auth
 {
+    private ?LoginThrottle $throttle = null;
+
     public function __construct(private PDO $db)
     {
     }
@@ -31,7 +34,12 @@ final class Auth
      */
     public function login(string $email, string $password): array
     {
+        $this->throttle ??= new LoginThrottle($this->db);
         $email = strtolower(trim($email));
+
+        // Progressive lockout: checked before any lookup or password work and
+        // applied whether or not the account exists, so it reveals nothing new.
+        $this->throttle->assertNotLocked($email);
         $stmt = $this->db->prepare(
             'SELECT id, public_id, role, email, display_name, password_hash, status, must_change_password
              FROM users WHERE LOWER(email) = :email LIMIT 1'
@@ -46,8 +54,12 @@ final class Auth
         $hash = $user['password_hash'] ?? '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi.';
 
         if (!password_verify($password, $hash) || $user === false) {
+            $this->throttle->recordFailure($email);
             Response::fail('invalid_credentials', 'Invalid email or password.', 401);
         }
+
+        // Correct password: reset the progressive counter before status checks.
+        $this->throttle->clear($email);
 
         $status = (string) ($user['status'] ?? '');
 

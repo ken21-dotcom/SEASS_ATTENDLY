@@ -2,8 +2,8 @@
    UI Utilities — toast notifications, theme, formatting, badges
    ------------------------------------------------------------
    Shared across all pages. Provides toast popups, dark/light
-   theme toggling, date formatting, severity badges, and
-   empty-state helpers. The escapeHtml function is critical
+   theme toggling, date formatting, and empty-state helpers.
+   The escapeHtml function is critical
    for XSS prevention — always use it before injecting user
    data into innerHTML.
    ============================================================ */
@@ -891,6 +891,9 @@ function initOrgModalSelects(deptId, courseId, yearId, initial, options) {
   const settings  = options || {};
   const taxonomy  = getStudentOrgTaxonomy();
   const allowUnassigned = settings.includeUnassigned !== false;
+  // Auth fields are narrow enough that the trailing ellipsis is clipped, so the
+  // signup screen opts out. Dashboard pickers keep their original labels.
+  const placeholderSuffix = settings.omitPlaceholderEllipsis ? '' : '…';
   const initOrg   = normalizeStudentOrg({
     department: init.department,
     program: init.course || init.program,
@@ -899,7 +902,7 @@ function initOrgModalSelects(deptId, courseId, yearId, initial, options) {
 
   function fillDepartment(value) {
     if (!deptSel) return;
-    deptSel.innerHTML = '<option value="">Select department…</option>' +
+    deptSel.innerHTML = `<option value="">Select department${placeholderSuffix}</option>` +
       taxonomy.departments.filter(d => allowUnassigned || d !== UNASSIGNED)
         .map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('') +
       (allowUnassigned ? `<option value="${UNASSIGNED}">${UNASSIGNED}</option>` : '');
@@ -912,7 +915,7 @@ function initOrgModalSelects(deptId, courseId, yearId, initial, options) {
       ? (department === UNASSIGNED ? [UNASSIGNED] : (taxonomy.coursesByDept[department] || []))
           .filter(course => allowUnassigned || course !== UNASSIGNED)
       : [];
-    const placeholder = department ? 'Select course…' : 'Select department first';
+    const placeholder = department ? `Select course${placeholderSuffix}` : 'Select department first';
     courseSel.innerHTML = `<option value="">${placeholder}</option>` +
       courses.map(course => {
         const label = course === UNASSIGNED ? UNASSIGNED : programLabel(course);
@@ -923,7 +926,7 @@ function initOrgModalSelects(deptId, courseId, yearId, initial, options) {
 
   function fillYear(value) {
     if (!yearSel) return;
-    yearSel.innerHTML = '<option value="">Select year…</option>' +
+    yearSel.innerHTML = `<option value="">Select year${placeholderSuffix}</option>` +
       taxonomy.yearLevels.filter(y => allowUnassigned || y !== UNASSIGNED)
         .map(y => `<option value="${escapeHtml(y)}">${escapeHtml(getStudentYearLabel(y))}</option>`).join('');
     yearSel.value = value || '';

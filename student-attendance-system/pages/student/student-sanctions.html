@@ -10,6 +10,7 @@
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css" rel="stylesheet">
   <link href="../../css/styles.css" rel="stylesheet">
   <link href="../../css/dark-style.css" rel="stylesheet">
+  <link href="../../css/components.css" rel="stylesheet">
   <style>
     /* ── Sanction summary stats use the shared .stat-card component ── */
 
@@ -199,14 +200,14 @@
           <h1 style="display:flex;align-items:center;gap:10px;">My sanctions
             <button class="severity-policy-trigger" type="button" id="severityPolicyBtn" aria-label="Sanction policy info"><i class="bi bi-info"></i></button>
           </h1>
-          <p class="intro-copy">Your standing is based on your total absences from mandatory events.</p>
+          <p class="intro-copy">Your standing is based on your total absences.</p>
         </div>
       </section>
 
       <!-- Popover rendered outside flow so it never inherits ancestor transforms -->
       <div class="severity-policy-dropdown" id="severityPolicyDropdown">
         <h4><i class="bi bi-shield-exclamation" style="margin-right:4px;color:var(--color-badge-probation)"></i> Sanction policy</h4>
-        <p style="margin-bottom:0">Students who accumulate more than 3 unexcused absences from mandatory events are automatically flagged for a sanction recommendation.</p>
+        <p style="margin-bottom:0">Students with more than 3 total absences are automatically flagged for a sanction.</p>
       </div>
 
       <!-- Absence-based standing, computed by the server -->
@@ -228,6 +229,8 @@
   <script src="../../js/data.js"></script>
   <script src="../../js/auth.js"></script>
   <script src="../../js/ui.js"></script>
+  <script src="../../js/components/status-badge.js"></script>
+  <script src="../../js/components/consequence-modal.js"></script>
   <script src="../../js/student.js"></script>
   <script>
     /* ─────────────────────────────────────────

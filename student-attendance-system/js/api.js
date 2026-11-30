@@ -733,6 +733,24 @@ var api = {
   },
 
   /**
+   * Paginated attendance history for the signed-in student. Unlike
+   * listAttendance(), this includes absence rows for ended events with no
+   * check-in and returns {items, page, limit, total, totalPages, hasMore}.
+   *
+   * @param {{page?:number,limit?:number,sort?:string}} [params]
+   */
+  getMyAttendance: function (params) {
+    var p = params || {};
+    var query = [];
+    if (p.page) query.push('page=' + encodeURIComponent(p.page));
+    if (p.limit) query.push('limit=' + encodeURIComponent(p.limit));
+    if (p.sort) query.push('sort=' + encodeURIComponent(p.sort));
+    return request('/me/attendance' + (query.length ? '?' + query.join('&') : ''), {
+      validate: function (result) { return !!result && Array.isArray(result.items); },
+    });
+  },
+
+  /**
    * Fetch the sanction matrix for the reports page. The matrix is computed
    * purely from absence counts — it is not a list of manual sanction records.
    * Hydrating it on login keeps the reports page fast offline.
@@ -807,6 +825,28 @@ var api = {
 
   listAttendanceCorrections: function () {
     return request('/attendance-corrections', { validate: Array.isArray });
+  },
+
+  /**
+   * Paginated correction history for the signed-in student.
+   *
+   * @param {{page?:number,limit?:number}} [params]
+   */
+  getMyCorrectionRequests: function (params) {
+    var p = params || {};
+    var query = [];
+    if (p.page) query.push('page=' + encodeURIComponent(p.page));
+    if (p.limit) query.push('limit=' + encodeURIComponent(p.limit));
+    return request('/me/correction-requests' + (query.length ? '?' + query.join('&') : ''), {
+      validate: function (result) { return !!result && Array.isArray(result.items); },
+    });
+  },
+
+  /** Withdraw one of the signed-in student's pending correction requests. */
+  withdrawCorrectionRequest: function (id) {
+    return request('/me/correction-requests/' + encodeURIComponent(id) + '/withdraw', {
+      method: 'POST',
+    });
   },
 
   /**
@@ -1002,5 +1042,23 @@ var api = {
    */
   getMySanctions: function () {
     return request('/users/me/sanctions');
+  },
+
+  /**
+   * Fetch current weather data for a city from the OpenWeatherMap API.
+   *
+   * The route is authenticated (session required) but the city is user-
+   * supplied; the backend validates and forwards it. Results are passed
+   * through to the caller as-is so the UI can shape its display.
+   *
+   * @param {string} city name of the city
+   * @returns {Promise<Object>}
+   */
+  getWeather: function (city) {
+    return request('/api/weather?city=' + encodeURIComponent(city), {
+      validate: function (result) {
+        return !!result && (result.main !== undefined || result.cod !== undefined);
+      },
+    });
   },
 };

@@ -12,7 +12,7 @@ if ($path === '/health') {
     ], JSON_THROW_ON_ERROR);
     return;
 }
-if (($_SERVER['HTTP_X_MATCHING_KEY'] ?? '') !== 'attendly-synthetic-test-key') {
+if (($_SERVER['HTTP_X_MATCHING_KEY'] ?? '') !== 'attendly-synthetic-test-key-0123456789abcdef') {
     http_response_code(401);
     echo json_encode(['error' => 'unauthorized'], JSON_THROW_ON_ERROR);
     return;

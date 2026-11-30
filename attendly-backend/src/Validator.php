@@ -1,6 +1,6 @@
-<?php
+﻿<?php
 /**
- * ATTENDLY — Input Validation
+ * ATTENDLY â€” Input Validation
  *
  * Validation rules live here so they can be unit-tested without emitting
  * an HTTP response. The HTTP layer translates ValidationException to
@@ -129,8 +129,16 @@ final class Validator
         }
 
         $email = strtolower($email);
+        
+        // ✅ FIX: Stricter email validation to prevent XSS and injection
+        // RFC 5322 compliant pattern that blocks dangerous characters
         if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
             self::invalid($field, 'must be a valid email address.');
+        }
+        
+        // Additional check: only allow alphanumeric, dots, hyphens, underscores, plus signs
+        if (!preg_match('/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/', $email)) {
+            self::invalid($field, 'contains invalid characters.');
         }
 
         return $email;

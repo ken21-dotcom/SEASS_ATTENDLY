@@ -314,7 +314,7 @@
       var student = userMap.get(String(record.studentId)) || {};
       var event = eventMap.get(String(record.eventId)) || {};
       var org = normalizeStudentOrg(student);
-      var status = String(record.status || 'present').toLowerCase();
+      var status = String(record.status || '').toLowerCase();
       var checkOut = checkOutLabel(record);
       return {
         id: record.id,
@@ -338,7 +338,7 @@
         checkInTime: record.date && record.time ? record.date + ' ' + record.time : null,
         checkOutTimeLabel: checkOut || null,
         status: status,
-        statusLabel: status === 'late' ? 'Late' : 'Present'
+        statusLabel: StatusBadge.label('attendance', status, 'admin')
       };
     });
   }
@@ -661,9 +661,8 @@
       meta.push(attendeeCount + ' attendee' + (attendeeCount === 1 ? '' : 's'));
 
       var rows = group.rows.map(function (row, index) {
-        var status = String(rowValue(row, 'status', 'present')).toLowerCase();
-        var statusLabel = rowValue(row, 'statusLabel', status === 'late' ? 'Late' : 'Present');
-        var badge = status === 'late' ? 'bg-warning text-dark' : 'bg-success';
+        var status = String(rowValue(row, 'status', '')).toLowerCase();
+        var badge = StatusBadge.render('attendance', status, 'admin');
         var year = row.yearLevel ? getStudentYearLabel(row.yearLevel) : '—';
         return '<tr>' +
           '<td>' + (index + 1) + '</td>' +
@@ -674,7 +673,7 @@
           '<td>' + escapeHtml(year) + '</td>' +
           '<td>' + escapeHtml(rowValue(row, 'time', '—')) + '</td>' +
           '<td>' + escapeHtml(rowValue(row, 'checkOutTimeLabel', '—')) + '</td>' +
-          '<td><span class="badge ' + badge + '">' + escapeHtml(statusLabel) + '</span></td>' +
+          '<td>' + badge + '</td>' +
           '</tr>';
       }).join('');
 

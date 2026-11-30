@@ -154,6 +154,19 @@ ok(
   !/Math\.max\(events\.length, presentCount\)/.test(STUDENT_JS)
 );
 
+section('Optional event display');
+
+const optionalNoShow = Object.assign(event('optional', '2026-10-01', '17:00'), { mandatory: false });
+const mandatoryNoShow = event('mandatory', '2026-10-01', '17:00');
+ok(
+  'an ended optional no-show is Unrecorded, not Absent',
+  context.eventAttendanceState(optionalNoShow).key === 'unrecorded'
+);
+ok(
+  'an ended mandatory no-show is still Absent',
+  context.eventAttendanceState(mandatoryNoShow).key === 'absent'
+);
+
 section('Attendance-rate test summary');
 console.log(`  ${passed} assertion${passed !== 1 ? 's' : ''} passed, ${failures} FAILED`);
 if (failures > 0) {

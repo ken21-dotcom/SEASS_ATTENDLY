@@ -315,6 +315,7 @@ function getUsers()                { return safeGet(STORAGE_KEYS.users, []); }
 function getEvents()               { return safeGet(STORAGE_KEYS.events, []); }
 function getAttendance()           { return safeGet(STORAGE_KEYS.attendance, []); }
 function getAnnouncements()        { return safeGet(STORAGE_KEYS.announcements, []); }
+function getSanctions()            { return safeGet(STORAGE_KEYS.sanctions, []); }
 function getAuditLogs()            { return safeGet(STORAGE_KEYS.auditLogs, []); }
 
 function setUsers(users)                 { localStorage.setItem(STORAGE_KEYS.users, JSON.stringify(users)); }

@@ -73,6 +73,10 @@ return [
     // committed. It authenticates requests to the attendance SOAP service.
     'soap_api_token' => 'change-this-to-a-long-random-token',
 
+    // Secret for the retired QR flow. ConfigGuard still requires it, and it
+    // must come from the environment rather than a committed default.
+    'qr_hmac_secret' => getenv('QR_HMAC_SECRET') ?: '',
+
     // ─── Fingerprint matching service ─────────────────────────────
     // Local SourceAFIS service in tools/matching-service. MATCHING_KEY is
     // read from the environment first, then this file; both sides must use
@@ -81,10 +85,16 @@ return [
     // duplicate check keeps its own Java-side threshold of 40.
     'matching' => [
         'url' => 'http://127.0.0.1:8090',
-        'key' => 'change-this-to-a-long-random-matching-key',
+        'key' => getenv('MATCHING_KEY') ?: '',
         'threshold' => 30,
         'timeout_seconds' => 5,
     ],
+
+    // ─── OpenWeatherMap API ──────────────────────────────────────
+    // Third-party weather API. Set weather_api_key in config.php (gitignored).
+    // The key is read via getenv('OPENWEATHER_API_KEY') with a fallback empty string.
+    'weather_api_key' => getenv('OPENWEATHER_API_KEY') ?: '',
+    'weather_api_url' => 'https://api.openweathermap.org/data/2.5/weather',
 
     // ─── Email (SMTP) ──────────────────────────────────────────────
     // Never commit real credentials. config.php is gitignored; this file

@@ -82,13 +82,40 @@ function attendly_route(string $path, string $method, array $ctx): array
             ];
         }],
 
+        // ── Weather ──
+        ['GET', '/api/weather', function () use ($auth, $ctx): array {
+            $auth->requireUser();
+            $config = $ctx['config'] ?? [];
+            $apiKey = $config['weather_api_key'] ?? '';
+            $apiUrl = $config['weather_api_url'] ?? 'https://api.openweathermap.org/data/2.5/weather';
+            $city = $_GET['city'] ?? null;
+            if ($city === null || $city === '') {
+                Response::fail('invalid_field', 'Query parameter "city" is required.', 422);
+            }
+            $ch = curl_init();
+            curl_setopt($ch, CURLOPT_URL, $apiUrl . '?q=' . urlencode($city) . '&appid=' . $apiKey . '&units=metric&lang=en');
+            curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
+            curl_setopt($ch, CURLOPT_TIMEOUT, 10);
+            $result = curl_exec($ch);
+            curl_close($ch);
+            if ($result === false) {
+                Response::fail('network_error', 'Could not reach the weather service.', 502);
+            }
+            $data = json_decode($result, true);
+            if ($data === null) {
+                Response::fail('invalid_response', 'The weather service returned an invalid response.', 502);
+            }
+            return $data;
+        }],
+
         // ── Auth ──
         ['POST', '/auth/login', function () use ($auth, $ctx): array {
             $body = Response::body();
             $email = Response::requireString($body, 'email');
             $ip = (string) ($_SERVER['REMOTE_ADDR'] ?? 'unknown');
-            $ctx['limiter']->consume('login-ip', $ip, 200, 60);
-            $ctx['limiter']->consume('login-account', strtolower(trim($email)), 50, 60);
+            $rl = $ctx['config']['rate_limits'] ?? [];
+            $ctx['limiter']->consume('login-ip', $ip, (int) ($rl['login_ip_per_minute'] ?? 200), 60);
+            $ctx['limiter']->consume('login-account', strtolower(trim($email)), (int) ($rl['login_account_per_minute'] ?? 50), 60);
             return $auth->login(
                 $email,
                 Response::requireString($body, 'password')
@@ -98,7 +125,7 @@ function attendly_route(string $path, string $method, array $ctx): array
             $ctx['limiter']->consume('registration-ip', (string) ($_SERVER['REMOTE_ADDR'] ?? 'unknown'), 50, 60);
             $body = Response::body();
             return $repo->registerStudent([
-                'firstName'       => Response::requireString($ody, 'firstName'),
+                'firstName'       => Response::requireString($body, 'firstName'),
                 'lastName'        => Response::requireString($body, 'lastName'),
                 'studentIdNumber' => Response::requireString($body, 'studentIdNumber'),
                 'email'           => Response::requireString($body, 'email'),
@@ -298,6 +325,22 @@ function attendly_route(string $path, string $method, array $ctx): array
         }],
 
 // ── Attendance ──
+        // Student-owned paginated history. Kept separate from GET /attendance
+        // so the kiosk's unpaginated contract is not changed.
+        ['GET', '/me/attendance', function () use ($repo, $auth, $ctx): array {
+            $student = $auth->requireRole(['student']);
+            $sort = query_string('sort') ?? 'date_desc';
+            if (!in_array($sort, ['date_desc', 'date_asc'], true)) {
+                Response::fail('invalid_field', 'Query parameter "sort" must be date_desc or date_asc.', 422);
+            }
+            return $repo->listStudentAttendance(
+                (int) $student['id'],
+                query_int('page', 1, 1, 100000),
+                query_int('limit', 25, 1, 200),
+                $sort,
+                (int) ($ctx['config']['tunables']['late_grace_minutes'] ?? 15)
+            );
+        }],
         ['GET', '/attendance', function () use ($repo, $auth, $ctx): array {
             // Students only ever see their own rows; staff see everything
             // or one event.
@@ -386,6 +429,22 @@ function attendly_route(string $path, string $method, array $ctx): array
         ['POST', '/reports/sanctions/notify', function () use ($repo, $auth): array {
             $admin = $auth->requireRole(['admin']);
             return $repo->notifySanctionedStudents($admin);
+        }],
+        // Student-owned paginated correction history and withdrawal.
+        ['GET', '/me/correction-requests', function () use ($repo, $auth): array {
+            $student = $auth->requireRole(['student']);
+            return $repo->listStudentCorrectionRequests(
+                (int) $student['id'],
+                query_int('page', 1, 1, 100000),
+                query_int('limit', 25, 1, 200)
+            );
+        }],
+        ['POST', '/me/correction-requests/:id/withdraw', function () use ($repo, $auth, &$match): array {
+            $student = $auth->requireRole(['student']);
+            return $repo->withdrawAttendanceCorrectionRequest(
+                (int) $student['id'],
+                Response::requireId($match, 'id')
+            );
         }],
         ['GET', '/attendance-corrections', function () use ($repo, $auth): array {
             $viewer = $auth->requireRole(['admin', 'ssc-officer', 'student']);
@@ -599,6 +658,23 @@ function optional_body_string(array $body, string $key, int $maxLength): ?string
     }
 
     return $value;
+}
+
+/**
+ * Read an optional positive integer query parameter, clamped to a range.
+ */
+function query_int(string $key, int $default, int $min, int $max): int
+{
+    if (!array_key_exists($key, $_GET)) {
+        return $default;
+    }
+
+    $value = $_GET[$key];
+    if (!is_string($value) || !ctype_digit($value)) {
+        Response::fail('invalid_field', "Query parameter \"$key\" must be a positive whole number.", 422);
+    }
+
+    return max($min, min($max, (int) $value));
 }
 
 /**

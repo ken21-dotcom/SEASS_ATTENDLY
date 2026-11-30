@@ -104,10 +104,9 @@
 }
 
 .report-filters {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(150px, 1fr));
-  gap: 14px;
-  align-items: end;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
   margin: 0 0 20px;
   padding: 16px;
   border: 1px solid var(--color-border-default, #dce2ea);
@@ -115,9 +114,16 @@
   background: var(--color-bg-input, #f4f8f6);
 }
 
+.report-filter-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 14px;
+  align-items: end;
+}
+
 .report-filter-field { min-width: 0; }
 .report-filter-field .form-label { margin-bottom: 6px; font-weight: 600; }
-.report-filter-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding-top: 2px; }
+.report-filter-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding-top: 2px; }
 .report-filter-actions .btn { min-height: var(--control-height); }
 .report-filter-field .form-control,
 .report-filter-field .form-select { min-height: var(--control-height); }

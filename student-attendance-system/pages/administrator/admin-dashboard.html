@@ -82,7 +82,6 @@
           <h1>Everything in view.</h1>
           <p class="intro-copy">Manage students, officers, events, and system-wide reports from one workspace.</p>
           <div class="compliance-bar">
-            <span class="compliance-badge"><i class="bi bi-file-earmark-lock"></i> RA 10172 compliant</span>
           </div>
         </div>
       </section>
@@ -245,21 +244,24 @@
         var attendanceRate = totalPossible > 0 ? Math.round((attendedPairs / totalPossible) * 100) : 0;
         attendanceRateEl.textContent = attendanceRate + '%';
 
-        // Flagged Students: students with >3 absences (absent or late)
-        var absencesByStudent = {};
-        attendance.forEach(function (a) {
-          if (a.status === 'absent' || a.status === 'late') {
-            absencesByStudent[a.studentId] = (absencesByStudent[a.studentId] || 0) + 1;
-          }
-        });
+        // Flagged Students: use the server's sanction matrix result. The
+        // local attendance cache does not apply the same absence rules and
+        // would miscount optional events and late check-ins.
+        function renderFlaggedStudents(rows) {
+          flaggedStudentsEl.textContent = (rows || []).filter(function (row) {
+            return row && row.forSanction === true;
+          }).length;
+        }
 
-        var flaggedCount = 0;
-        Object.keys(absencesByStudent).forEach(function (studentId) {
-          if (absencesByStudent[studentId] > 3) {
-            flaggedCount++;
-          }
-        });
-        flaggedStudentsEl.textContent = flaggedCount;
+        renderFlaggedStudents(getSanctions());
+        if (typeof isApiEnabled === 'function' && isApiEnabled() && typeof api.listSanctions === 'function') {
+          api.listSanctions().then(function (rows) {
+            setSanctions(rows);
+            renderFlaggedStudents(rows);
+          }).catch(function () {
+            // Keep the cached server result when the refresh fails.
+          });
+        }
       }
 
       renderTopOverviewCards();

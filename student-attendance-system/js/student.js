@@ -138,7 +138,8 @@ function renderStudentSanctionStatus(summary) {
         '<i class="bi bi-exclamation-octagon-fill fs-4" aria-hidden="true" style="color:var(--color-text-danger);"></i>' +
         '<div>' +
           '<h2 class="h6 mb-1" style="color:var(--color-text-heading);">Flagged for Sanction</h2>' +
-          '<p class="mb-0" style="color:var(--color-text-primary);">You are flagged for a sanction. Please contact the SSC office.</p>' +
+          '<p class="mb-3" style="color:var(--color-text-primary);">Students with more than 3 total absences are flagged for a sanction.</p>' +
+          '<a class="ds-btn ds-btn--secondary" href="' + SSC_CONTACT_MAILTO + '">Contact SSC Office</a>' +
         '</div>' +
       '</div>' +
       absencesLine;
@@ -155,6 +156,28 @@ function renderStudentSanctionStatus(summary) {
     '</div>' +
     absencesLine;
 }
+
+/**
+ * Bind the dashboard "Sanctions" stat to the server's standing.
+ *
+ * The stat shows 1 when the student is flagged and 0 otherwise. Until the
+ * request resolves, and if it fails, it shows an em dash, never a 0 that
+ * would read as "no sanctions".
+ */
+async function loadDashboardSanctionCount() {
+  const el = document.getElementById('sanctionCount');
+  if (!el) return;
+  el.textContent = '—';
+  try {
+    const summary = await api.getMySanctions();
+    el.textContent = summary && summary.status === 'Flagged for Sanction' ? '1' : '0';
+  } catch (error) {
+    el.textContent = '—';
+  }
+}
+
+/** SSC contact link for flagged students. Address is pending confirmation. */
+const SSC_CONTACT_MAILTO = 'mailto:ssc@attendly.edu?subject=Attendance%20Sanction%20Inquiry';
 
 /** Write static profile text, falling back to an em dash when empty. */
 function setProfileText(id, value) {
@@ -482,7 +505,7 @@ function loadStudentDashboard(user) {
   document.getElementById('attendanceRate').textContent = `${attendanceRate}%`;
   document.getElementById('attendanceProgress').style.width = `${attendanceRate}%`;
   document.getElementById('presentCount').textContent = presentCount;
-  document.getElementById('sanctionCount').textContent = 0;
+  loadDashboardSanctionCount();
 
   // ── Render Chart ──
   const donut = document.getElementById('attendanceDonut');
@@ -502,16 +525,21 @@ function loadStudentDashboard(user) {
   if (activityList) {
     const recent = attendance.sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 5);
     if (!recent.length) {
-      activityList.innerHTML = '<div class="text-muted p-3">No recent attendance records.</div>';
+      activityList.innerHTML = `
+        <div class="activity-empty" style="padding: 24px; text-align: center; color: var(--color-text-muted);">
+          <i class="bi bi-clock-history" style="font-size: 1.5rem; display: block; margin-bottom: 8px; color: var(--brand-600);" aria-hidden="true"></i>
+          <strong style="display: block; margin-bottom: 4px; color: var(--color-text-heading);">No recent activity</strong>
+          <span style="font-size: var(--font-size-xs);">Your check-ins will appear here.</span>
+        </div>`;
     } else {
       activityList.innerHTML = recent.map(record => {
         const event = events.find(e => sameId(e.id, record.eventId)) || { name: 'Unknown Event' };
         return `
           <div class="activity-item">
-            <div class="activity-icon ${record.status}"><i class="bi bi-clock-history"></i></div>
+            <div class="activity-icon ${safeToken(StatusBadge.keyFor('attendance', record.status), ['present', 'late', 'absent', 'excused', 'upcoming', 'cancelled', 'unrecorded'])}"><i class="bi bi-clock-history"></i></div>
             <div class="activity-text">
               <strong>${escapeHtml(event.name)}</strong>
-              <span>${escapeHtml(record.status.charAt(0).toUpperCase() + record.status.slice(1))} at ${escapeHtml(record.time || '')}</span>
+              <span>${escapeHtml(StatusBadge.label('attendance', record.status, 'student'))} at ${escapeHtml(record.time || '')}</span>
             </div>
           </div>`;
       }).join('');
@@ -694,6 +722,15 @@ function renderAnnouncements() {
   const container = document.getElementById('announcementList');
   if (!container) return;
   const announcements = getAnnouncements();
+  if (!announcements.length) {
+    container.innerHTML = `
+      <div class="announcement-empty" style="padding: 24px; text-align: center; color: var(--color-text-muted);">
+        <i class="bi bi-megaphone" style="font-size: 1.5rem; display: block; margin-bottom: 8px; color: var(--brand-600);" aria-hidden="true"></i>
+        <strong style="display: block; margin-bottom: 4px; color: var(--color-text-heading);">No announcements yet</strong>
+        <span style="font-size: var(--font-size-xs);">New campus announcements will appear here.</span>
+      </div>`;
+    return;
+  }
   container.innerHTML = announcements.slice(0, 3).map(announcementItemHTML).join('');
 }
 
@@ -793,27 +830,31 @@ function eventSortKey(event) {
 function eventAttendanceState(event) {
   const record = dashboardAttendanceByEvent[String(event.id)];
   if (record) {
-    const status = String(record.status || 'present').toLowerCase();
-    if (status === 'late') return { className: 'late', label: 'Checked in late' };
-    if (status === 'absent') return { className: 'absent', label: 'Absent' };
-    if (status === 'excused') return { className: 'excused', label: 'Excused' };
-    return { className: 'present', label: 'Checked in' };
+    // A record with a missing or unknown status shows as Unrecorded, never as Present.
+    return { key: StatusBadge.keyFor('attendance', record.status) };
+    // The key is rendered by StatusBadge.render in eventItemHtml.
+    // Only the key is returned here, so no raw token is ever printed.
+    // Events with no record fall through to the checks below.
   }
-  if (String(event.status || '') === 'cancelled') return { className: 'cancelled', label: 'Cancelled' };
-  if (hasEventEnded(event)) return { className: 'absent', label: 'Absent' };
-  return { className: 'upcoming', label: 'Upcoming' };
+  if (String(event.status || '') === 'cancelled') return { key: 'cancelled' };
+  if (hasEventEnded(event)) {
+    // Optional no-shows are not absences; /me/attendance omits them too.
+    const optional = event.mandatory === false || event.mandatory === 0 || event.eventType === 'optional';
+    return { key: optional ? 'unrecorded' : 'absent' };
+  }
+  return { key: 'upcoming' };
 }
 
-/** Mandatory/category badges shown on an event row. */
+/** Category badges shown on an event row. Students never see Mandatory. */
 function eventBadgesHtml(event) {
   if (String(event.status || '') === 'cancelled') {
     return '<span class="event-badge is-cancelled">Cancelled</span>';
   }
-  const badges = [
-    event.mandatory
-      ? '<span class="event-badge is-mandatory"><i class="bi bi-asterisk" aria-hidden="true"></i>Mandatory</span>'
-      : '<span class="event-badge is-optional">Optional</span>'
-  ];
+  // Students never see a Mandatory or Optional label; that is admin-only.
+  const badges = [];
+  // Category badges are pushed below.
+  // No Mandatory or Optional pill is rendered for students.
+
   if (event.category === 'major') badges.push('<span class="event-badge is-major">Major event</span>');
   else if (event.category === 'minor') badges.push('<span class="event-badge is-minor">Minor event</span>');
   return badges.join('');
@@ -845,7 +886,7 @@ function eventItemHtml(event) {
         '<i class="bi bi-geo-alt" aria-hidden="true"></i> ' + escapeHtml(event.location || 'Venue to be announced') + '</small>' +
       '<div class="dashboard-event-badges">' + eventBadgesHtml(event) + '</div>' +
     '</div>' +
-    '<span class="status-badge ' + safeToken(attendance.className, ['present', 'late', 'absent', 'excused', 'upcoming', 'cancelled']) + '">' + escapeHtml(attendance.label) + '</span>' +
+    StatusBadge.render('attendance', attendance.key, 'student') +
   '</li>';
 }
 
@@ -921,6 +962,15 @@ function renderDashboardEvents(events) {
   renderSelectedDayDetails(all);
 }
 
+/** Enhanced empty state for event lists with actionable message. */
+function eventEmptyHtml(message, icon) {
+  return '<li class="dashboard-event-empty" style="padding: 24px; text-align: center; color: var(--color-text-muted);">' +
+    '<i class="bi ' + icon + '" style="font-size: 1.5rem; display: block; margin-bottom: 8px; color: var(--brand-600);" aria-hidden="true"></i>' +
+    '<strong style="display: block; margin-bottom: 4px; color: var(--color-text-heading);">' + escapeHtml(message) + '</strong>' +
+    '<span style="font-size: var(--font-size-xs);">Events will appear here as they are created.</span>' +
+    '</li>';
+}
+
 function renderMiniCalendar(monthDate, events) {
   const calendar = document.getElementById('miniCalendar');
   if (!calendar) return;
@@ -987,24 +1037,82 @@ function renderMiniCalendar(monthDate, events) {
   calendar.innerHTML = cells.join('');
 }
 
-function loadStudentAttendance(studentId) {
-  const attendance = getAttendance().filter(a => sameId(a.studentId, studentId));
+/** Page size used until the history table gets pagination controls. */
+const MY_ATTENDANCE_PAGE_SIZE = 100;
+
+/** Render server or cached rows into the attendance history table. */
+function renderStudentAttendanceRows(rows) {
   const tbody = document.getElementById('attendanceTableBody');
   if (!tbody) return;
-  tbody.innerHTML = '';
+  tbody.innerHTML = rows.map(row => `
+    <tr>
+      <td>${row.dateLabel || formatDate(row.date)}</td>
+      <td>${escapeHtml(row.event.name)}</td>
+      <td>${escapeHtml(row.time)}</td>
+      <td>${StatusBadge.render('attendance', row.status, 'student')}</td>
+    </tr>`).join('');
+  toggleEmptyState('emptyState', rows.length > 0);
+}
+
+/**
+ * Attendance history from GET /me/attendance, which already includes absent
+ * rows for ended events without a check-in. Falls back to the hydrated cache
+ * when the API is not configured.
+ */
+async function loadStudentAttendance(studentId) {
+  const tbody = document.getElementById('attendanceTableBody');
+  if (!tbody) return;
+  tbody.innerHTML = '<tr><td colspan="4" class="text-muted">Loading attendance…</td></tr>';
+
+  if (typeof isApiEnabled === 'function' && isApiEnabled() && typeof api.getMyAttendance === 'function') {
+    try {
+      const result = await api.getMyAttendance({
+        page: 1,
+        limit: MY_ATTENDANCE_PAGE_SIZE,
+        sort: 'date_desc',
+      });
+      renderStudentAttendanceRows((result.items || []).map(row => ({
+        date: String(row.date || row.eventDate || '').slice(0, 10),
+        event: { name: row.eventName || 'Unknown Event' },
+        time: row.time || '—',
+        status: row.status,
+      })));
+      return;
+    } catch (error) {
+      tbody.innerHTML = '<tr><td colspan="4" class="text-danger">' +
+        escapeHtml(error.message || 'Could not load attendance records.') + '</td></tr>';
+      toggleEmptyState('emptyState', true);
+      return;
+    }
+  }
+
+  // Offline/local mode: derive the same rows from the hydrated cache.
+  const attendance = getAttendance().filter(a => sameId(a.studentId, studentId));
   const events = getEvents();
-  attendance.forEach(record => {
+  const now = new Date();
+  const recordedEventIds = new Set(attendance.filter(r => r && r.eventId != null).map(r => String(r.eventId)));
+  const rows = attendance.map(record => {
     const event = events.find(e => sameId(e.id, record.eventId)) || { name: 'Unknown Event' };
-    const row = document.createElement('tr');
-    row.innerHTML = `
-      <td>${formatDate(record.date)}</td>
-      <td>${escapeHtml(event.name)}</td>
-      <td>${escapeHtml(record.time ?? '—')}</td>
-      <td><span class="status-badge ${safeToken(record.status, ['present', 'late', 'absent', 'excused'])}">${escapeHtml(record.status)}</span></td>
-    `;
-    tbody.appendChild(row);
+    return {
+      date: String(record.date || event.date || '').slice(0, 10),
+      dateLabel: formatDate(record.date),
+      event,
+      time: record.time ?? '—',
+      status: record.status,
+    };
   });
-  toggleEmptyState('emptyState', attendance.length > 0);
+  // Absence rows use the same rule as the dashboard: an ended, non-cancelled
+  // event with no check-in is an absence. Upcoming events are not shown here.
+  events.forEach(event => {
+    if (!event || !event.date || String(event.status || '') === 'cancelled') return;
+    // Sanctions count mandatory events only; the offline history mirrors that.
+    if (event.eventType === 'optional' || event.mandatory === false) return;
+    if (recordedEventIds.has(String(event.id))) return;
+    if (!hasEventEnded(event, now)) return;
+    rows.push({ date: String(event.date).slice(0, 10), event, time: '—', status: 'absent' });
+  });
+  rows.sort((a, b) => b.date.localeCompare(a.date));
+  renderStudentAttendanceRows(rows);
 }
 
 function initAttendanceCorrections() {
@@ -1036,6 +1144,8 @@ function initAttendanceCorrections() {
     const submit = form.querySelector('[type="submit"]');
     if (!submit) return;
     const duplicate = pendingEventIds.includes(String(eventSelect.value));
+    const duplicateNote = document.getElementById('correctionDuplicateNote');
+    if (duplicateNote) duplicateNote.hidden = !duplicate;
     submit.disabled = !events.length || duplicate || proofBusy;
     if (duplicate) {
       submit.title = 'A correction request for this event is already pending.';
@@ -1047,8 +1157,8 @@ function initAttendanceCorrections() {
   }
 
   eventSelect.addEventListener('change', function () {
-    const option = eventSelect.selectedOptions[0];
-    if (option && option.dataset.date) timeInput.value = option.dataset.date + 'T' + (option.dataset.time || '08:00');
+
+    // The check-in time is never pre-filled. The student enters the time they believe is correct.
     syncSubmitState();
   });
 
@@ -1145,25 +1255,49 @@ function initAttendanceCorrections() {
   if (proofClear) proofClear.addEventListener('click', clearProof);
 
   async function renderRequests() {
-    body.innerHTML = '<tr><td colspan="5" class="text-muted">Loading requests…</td></tr>';
+    body.innerHTML = '<tr><td colspan="6" class="text-muted">Loading requests…</td></tr>';
     try {
-      const requests = await api.listAttendanceCorrections();
+      const result = await api.getMyCorrectionRequests({ page: 1, limit: 100 });
+      const requests = result.items || [];
       requestsById = {};
       body.innerHTML = requests.length ? requests.map(request => {
         requestsById[request.id] = request;
         const proof = request.hasProof
           ? '<button class="btn btn-sm btn-outline-secondary correction-proof-btn" type="button" data-proof-id="' + escapeHtml(String(request.id)) + '"><i class="bi bi-image" aria-hidden="true"></i> View proof</button>'
           : '<span class="correction-proof-missing"><i class="bi bi-image" aria-hidden="true"></i> No proof</span>';
-        return '<tr><td>' + escapeHtml(request.eventName) + '<small class="d-block text-muted">' + escapeHtml(formatDate(request.eventDate)) + '</small></td><td>' + escapeHtml(String(request.requestedCheckInTime || '').replace('T', ' ').slice(0, 16)) + '</td><td>' + proof + '</td><td><span class="badge bg-' + (request.status === 'approved' ? 'success' : request.status === 'denied' ? 'danger' : 'secondary') + '">' + escapeHtml(request.status) + '</span></td><td>' + escapeHtml(request.reviewNotes || (request.status === 'pending' ? 'Awaiting review' : '—')) + '</td></tr>';
-      }).join('') : emptyTableRow(5, 'No correction requests yet', 'Requests you submit will appear here.', 'bi-clock-history');
+        const withdraw = request.status === 'pending'
+          ? '<button class="btn btn-sm btn-outline-secondary" type="button" data-withdraw-id="' + escapeHtml(String(request.id)) + '"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Withdraw</button>'
+          : '<span class="text-muted">—</span>';
+        return '<tr><td>' + escapeHtml(request.eventName) + '<small class="d-block text-muted">' + escapeHtml(formatDate(request.eventDate)) + '</small></td><td>' + escapeHtml(String(request.requestedCheckInTime || '').replace('T', ' ').slice(0, 16)) + '</td><td>' + proof + '</td><td>' + StatusBadge.render('correction', request.status, 'student') + '</td><td>' + escapeHtml(request.reviewNotes || (request.status === 'pending' ? 'Awaiting review' : '—')) + '</td><td>' + withdraw + '</td></tr>';
+      }).join('') : emptyTableRow(6, 'No correction requests yet', 'Requests you submit will appear here.', 'bi-clock-history');
       pendingEventIds = requests.filter(request => request.status === 'pending').map(request => String(request.eventId));
       syncSubmitState();
     } catch (error) {
-      body.innerHTML = '<tr><td colspan="5" class="text-danger">' + escapeHtml(error.message || 'Could not load correction requests.') + '</td></tr>';
+      body.innerHTML = '<tr><td colspan="6" class="text-danger">' + escapeHtml(error.message || 'Could not load correction requests.') + '</td></tr>';
     }
   }
 
-  body.addEventListener('click', function (event) {
+  body.addEventListener('click', async function (event) {
+    const withdrawButton = event.target.closest('[data-withdraw-id]');
+    if (withdrawButton) {
+      const confirmation = await ConsequenceModal.open({
+        title: 'Withdraw this correction request?',
+        warning: 'Your pending request will be closed and staff will no longer review it.',
+        reversibility: 'You can submit a new request for this event afterwards.',
+        confirmLabel: 'Withdraw request'
+      });
+      if (!confirmation.confirmed) return;
+      withdrawButton.disabled = true;
+      try {
+        await api.withdrawCorrectionRequest(withdrawButton.dataset.withdrawId);
+        showToast('success', 'Correction request withdrawn.');
+        await renderRequests();
+      } catch (error) {
+        showToast('error', error.message || 'Could not withdraw the correction request.');
+        withdrawButton.disabled = false;
+      }
+      return;
+    }
     const button = event.target.closest('[data-proof-id]');
     if (!button) return;
     const request = requestsById[button.dataset.proofId];
