@@ -226,7 +226,6 @@ function loadEventsTable() {
   events.forEach(event => {
     const type = event.type || 'minor';
     const mandatory = event.mandatory;
-    const recurring = event.recurring;
 
     // Determine event status
     const status = event.date < today ? 'Past' :

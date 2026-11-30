@@ -62,11 +62,11 @@ try {
     // The defense database may be empty except for the admin, so the test
     // must be self-contained: create a temp user + ssc_officers row, run
     // the assertions, then delete them in the finally block.
-    $db->exec(
-        "INSERT INTO users (role, email, display_name, password_hash, status)
-         VALUES ('ssc_officer', '__test_officer__@test.local', 'Test Officer',
+    $db->prepare(
+        "INSERT INTO users (public_id, role, email, display_name, password_hash, status)
+         VALUES (:public_id, 'ssc_officer', '__test_officer__@test.local', 'Test Officer',
                  'not-a-real-hash', 'active')"
-    );
+    )->execute(['public_id' => PublicIdGenerator::nextForUser($db, 'ssc_officer')]);
     $creatorId = (int) $db->lastInsertId();
     $tempUserIds[] = $creatorId;
 

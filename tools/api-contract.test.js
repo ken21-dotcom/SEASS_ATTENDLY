@@ -224,8 +224,9 @@ ok('mapped event has location', event.location === 'Hall A');
 ok('mapped event carries publicId', event.publicId === 'EVNT_005', event.publicId);
 ok('mapped event has no venue key', !('venue' in event), Object.keys(event).join(','));
 
-// recurring is read but null-guarded, so null is safe.
-ok('renderer null-guards recurring', sscJs.includes('${recurring ?'));
+// recurring is not part of the mapped event and the table never interpolates
+// it, so a missing value cannot surface as "undefined" in a row.
+ok('renderer does not interpolate recurring', !/\$\{[^}]*\brecurring\b/.test(sscJs));
 ok('mapped recurring is falsy', !event.recurring);
 
 // Formatters must receive a value they can parse.
