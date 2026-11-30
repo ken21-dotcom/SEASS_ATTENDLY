@@ -545,8 +545,7 @@ function attendly_route(string $path, string $method, array $ctx): array
         }],
         ['GET', '/audit-logs', function () use ($repo, $auth): array {
             $auth->requireRole(['admin', 'ssc-officer']);
-            $limit = isset($_GET['limit']) ? (int) $_GET['limit'] : 50;
-            return $repo->listAuditLogs($limit > 0 ? min($limit, 200) : 50);
+            return $repo->listAuditLogs(query_int('limit', 50, 1, 200));
         }],
 
         ['GET', '/stations', function () use ($repo, $auth): array {
