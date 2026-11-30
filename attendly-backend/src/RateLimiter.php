@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 
 declare(strict_types=1);
 
@@ -30,22 +30,22 @@ final class RateLimiter
                 ON DUPLICATE KEY UPDATE
                     hit_count = IF(window_started_at <= DATE_SUB(NOW(), INTERVAL :window1 SECOND), 1, hit_count + 1),
                     window_started_at = IF(window_started_at <= DATE_SUB(NOW(), INTERVAL :window2 SECOND), NOW(), window_started_at)';
-        $stmt = $	his->db->prepare($sql);
+        $stmt = $this->db->prepare($sql);
         $stmt->execute([
             'bucket' => $key,
             'window1' => $windowSeconds,
             'window2' => $windowSeconds,
         ]);
 
-        $ead = $	his->db->prepare('SELECT hit_count FROM api_rate_limits WHERE bucket_hash = :bucket');
-        $ead->execute(['bucket' => $key]);
-        if ((int) $ead->fetchColumn() > $limit) {
+        $read = $this->db->prepare('SELECT hit_count FROM api_rate_limits WHERE bucket_hash = :bucket');
+        $read->execute(['bucket' => $key]);
+        if ((int) $read->fetchColumn() > $limit) {
             Response::fail('rate_limited', 'Too many requests. Try again later.', 429);
         }
 
         // Keep the table bounded without a scheduled cleanup dependency.
         if (random_int(1, 100) === 1) {
-            $	his->db->exec('DELETE FROM api_rate_limits WHERE window_started_at < DATE_SUB(NOW(), INTERVAL 1 DAY) LIMIT 500');
+            $this->db->exec('DELETE FROM api_rate_limits WHERE window_started_at < DATE_SUB(NOW(), INTERVAL 1 DAY) LIMIT 500');
         }
     }
 }
