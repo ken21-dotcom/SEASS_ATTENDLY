@@ -94,8 +94,22 @@ $config = require $configFile;
 // QR tokens and face photos to anyone on the network path.
 $environment = ($config['app']['env'] ?? 'development');
 if ($environment === 'production') {
+    // X-Forwarded-Proto is set by the client, so honouring it unconditionally
+    // let anyone claim HTTPS and skip this check. It counts only when the
+    // request came from a reverse proxy listed in app.trusted_proxies.
+    $remoteAddress = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+    $forwardedByProxy = false;
+    foreach ((array) ($config['app']['trusted_proxies'] ?? []) as $trustedProxy) {
+        if (is_string($trustedProxy) && $trustedProxy !== '' && hash_equals($trustedProxy, $remoteAddress)) {
+            $forwardedByProxy = true;
+            break;
+        }
+    }
+
     $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-        || (!empty($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower((string) $_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https')
+        || ($forwardedByProxy
+            && !empty($_SERVER['HTTP_X_FORWARDED_PROTO'])
+            && strtolower((string) $_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https')
         || (!empty($_SERVER['SERVER_PORT']) && (int) $_SERVER['SERVER_PORT'] === 443);
 
     if (!$isHttps) {

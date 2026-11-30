@@ -54,6 +54,11 @@ return [
         // this from REQUEST_URI before routing, and js/api.js must be
         // pointed at <backend>/<prefix> (e.g. http://localhost:8000/api).
         'api_prefix' => '/api',
+        // Reverse proxies whose X-Forwarded-Proto header may be trusted, as
+        // exact IP addresses (for example ['127.0.0.1'] behind nginx). Left
+        // empty, the header is ignored and a client cannot claim HTTPS by
+        // sending it. Production mode refuses plain HTTP either way.
+        'trusted_proxies' => [],
     ],
 
     // ─── Tunables ───────────────────────────────────────────────
