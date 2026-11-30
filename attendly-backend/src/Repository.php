@@ -2802,16 +2802,9 @@ final class Repository
             Response::fail('invalid_field', 'Field "action" must be "in" or "out".', 422);
         }
 
-        if ($action === 'out') {
-            $this->assertCheckoutWindow(
-                $eventId,
-                $checkoutOpenMinutesBeforeEnd,
-                $checkoutCloseMinutesAfterEnd,
-                $timezone
-            );
-        } else {
-            $this->assertCheckInWindow($eventId, $openMinutesBefore, $closeMinutesAfter, $timezone);
-        }
+        // The event window is enforced by checkIn() and checkOut(), which run
+        // below. Asserting it here as well made every scan pay for a second
+        // identical event-window lookup.
 
         $stmt = $this->db->prepare(
             'SELECT u.id, u.role, u.status, s.first_name, s.last_name, s.department
