@@ -18,6 +18,12 @@ require_once __DIR__ . '/src/Repository.php';
 
 use Attendly\Repository;
 
+/** Seconds a claimed job may stay in 'processing' before another poll reclaims it. */
+const STALE_AFTER_SECONDS = 300;
+
+/** Attempts after which a repeatedly reclaimed job is recorded as failed. */
+const MAX_ATTEMPTS = 5;
+
 function out(string $msg): void
 {
     fwrite(STDOUT, $msg . PHP_EOL);
@@ -66,17 +72,65 @@ function dequeueJob(PDO $db): ?array
     }
 
     $update = $db->prepare(
-        "UPDATE job_queue SET status = 'processing', attempts = attempts + 1 WHERE id = :id"
+        "UPDATE job_queue
+            SET status = 'processing', attempts = attempts + 1,
+                processing_since = datetime('now')
+          WHERE id = :id AND status = 'pending'"
     );
     $update->execute(['id' => $job['id']]);
     $db->commit();
 
+    // Another worker claimed the row between the SELECT and this UPDATE.
+    if ($update->rowCount() === 0) {
+        return null;
+    }
+
     return $job;
+}
+
+/**
+ * Return jobs abandoned in 'processing' by a worker that stopped mid-job.
+ *
+ * The claim timestamp is a lease. When it expires the job is retried, unless
+ * it has already used up MAX_ATTEMPTS — a job that keeps killing its worker
+ * must reach a final state instead of looping forever.
+ *
+ * The lease therefore has to be longer than the slowest job; a job that runs
+ * longer than STALE_AFTER_SECONDS would be picked up a second time.
+ */
+function reclaimStaleJobs(PDO $db): int
+{
+    $cutoff = '-' . STALE_AFTER_SECONDS . ' seconds';
+    $reclaimed = 0;
+
+    $exhausted = $db->prepare(
+        "UPDATE job_queue
+            SET status = 'failed', processing_since = NULL
+          WHERE status = 'processing'
+            AND (processing_since IS NULL OR processing_since < datetime('now', :cutoff))
+            AND attempts >= :max_attempts"
+    );
+    $exhausted->execute(['cutoff' => $cutoff, 'max_attempts' => MAX_ATTEMPTS]);
+    $reclaimed += $exhausted->rowCount();
+
+    $retry = $db->prepare(
+        "UPDATE job_queue
+            SET status = 'pending', processing_since = NULL
+          WHERE status = 'processing'
+            AND (processing_since IS NULL OR processing_since < datetime('now', :cutoff))
+            AND attempts < :max_attempts"
+    );
+    $retry->execute(['cutoff' => $cutoff, 'max_attempts' => MAX_ATTEMPTS]);
+    $reclaimed += $retry->rowCount();
+
+    return $reclaimed;
 }
 
 function completeJob(PDO $db, int $id, string $status): void
 {
-    $stmt = $db->prepare("UPDATE job_queue SET status = :status WHERE id = :id");
+    $stmt = $db->prepare(
+        "UPDATE job_queue SET status = :status, processing_since = NULL WHERE id = :id"
+    );
     $stmt->execute(['status' => $status, 'id' => $id]);
 }
 
@@ -164,6 +218,11 @@ out('Worker started. Polling SQLite queue for pending jobs...');
 while (true) {
     $job = null;
     try {
+        $reclaimed = reclaimStaleJobs($queue);
+        if ($reclaimed > 0) {
+            out("Reclaimed {$reclaimed} job(s) left in 'processing' by a stopped worker.");
+        }
+
         $job = dequeueJob($queue);
         if ($job === null) {
             sleep(2);

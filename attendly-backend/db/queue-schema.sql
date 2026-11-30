@@ -8,12 +8,15 @@
 -- It is idempotent, so re-running is harmless.
 
 CREATE TABLE IF NOT EXISTS job_queue (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    job_type    TEXT    NOT NULL,
-    payload     TEXT    NOT NULL,
-    status      TEXT    NOT NULL DEFAULT 'pending',
-    attempts    INTEGER NOT NULL DEFAULT 0,
-    created_at  TEXT    NOT NULL DEFAULT (datetime('now'))
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_type         TEXT    NOT NULL,
+    payload          TEXT    NOT NULL,
+    status           TEXT    NOT NULL DEFAULT 'pending',
+    attempts         INTEGER NOT NULL DEFAULT 0,
+    created_at       TEXT    NOT NULL DEFAULT (datetime('now')),
+    -- Lease start for a claimed job. A row left in 'processing' past the lease
+    -- is reclaimed, so a worker that dies mid-job cannot strand the work.
+    processing_since TEXT
 );
 
 -- The worker polls for status = 'pending' ordered by created_at, id. Without
