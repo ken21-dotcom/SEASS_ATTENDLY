@@ -69,9 +69,10 @@ return [
     ],
 
     // ─── Integration Tokens ───────────────────────────────────────
-    // Keep this secret in config.php. config.php is gitignored and never
-    // committed. It authenticates requests to the attendance SOAP service.
-    'soap_api_token' => 'change-this-to-a-long-random-token',
+    // It authenticates requests to the attendance SOAP service. Export it as
+    // ATTENDLY_SOAP_TOKEN; it must be at least 32 characters and must not be
+    // a placeholder, or ConfigGuard refuses to boot the API.
+    'soap_api_token' => getenv('ATTENDLY_SOAP_TOKEN') ?: '',
 
     // Secret for the retired QR flow. ConfigGuard still requires it, and it
     // must come from the environment rather than a committed default.

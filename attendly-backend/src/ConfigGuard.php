@@ -30,6 +30,8 @@ final class ConfigGuard
         // ✅ FIX: Add current test defaults from config.php
         'test-matching-key-12345678901234567890',
         'test-qr-hmac-secret-12345678901234567890',
+        // Fallback that used to ship inside config.php for the SOAP service.
+        'attendly-secret-soap-token-2026',
     ];
 
     /**
@@ -50,6 +52,12 @@ final class ConfigGuard
             $problems,
             'QR_HMAC_SECRET',
             (string) ($config['qr_hmac_secret'] ?? '')
+        );
+
+        self::checkSecret(
+            $problems,
+            'ATTENDLY_SOAP_TOKEN',
+            (string) ($config['soap_api_token'] ?? '')
         );
 
         // SMTP is allowed to be unset during local development: the mailer
