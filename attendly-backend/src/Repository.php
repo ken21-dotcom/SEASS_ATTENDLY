@@ -2643,10 +2643,11 @@ final class Repository
      */
     public function checkIn(
         array $input,
-        int $openMinutesBefore = 30,
+        int         $openMinutesBefore = 30,
         int $closeMinutesAfter = 360,
         string $timezone = 'Asia/Manila',
-        int $lateGraceMinutes = 15
+        int $lateGraceMinutes = 15,
+        int $scanNumber = 1
     ): array
     {
         $eventId = (int) $input['eventId'];
@@ -2665,12 +2666,13 @@ final class Repository
         try {
             $stmt = $this->db->prepare(
                 'INSERT INTO attendance_records (event_id, student_id, verification_method, scan_number)
-                 VALUES (:event_id, :student_id, :method, 1)'
+                 VALUES (:event_id, :student_id, :method, :scan_number)'
             );
             $stmt->execute([
-                'event_id'   => $input['eventId'],
-                'student_id' => $input['studentId'],
-                'method'     => in_array($input['verificationMethod'] ?? '', ['manual', 'qr', 'fingerprint'], true) ? $input['verificationMethod'] : 'manual',
+                'event_id'    => $input['eventId'],
+                'student_id'  => $input['studentId'],
+                'method'      => in_array($input['verificationMethod'] ?? '', ['manual', 'qr', 'fingerprint'], true) ? $input['verificationMethod'] : 'manual',
+                'scan_number' => $scanNumber,
             ]);
         } catch (PDOException $e) {
             // getCode() only exposes the SQLSTATE (23000 for both duplicate
@@ -3251,9 +3253,6 @@ final class Repository
                         $lateGraceMinutes
                     );
                     $attendance['message'] = "Welcome, {$studentName}! AM time in recorded.";
-                    $this->db->prepare(
-                        'UPDATE attendance_records SET scan_number = 1 WHERE id = :id'
-                    )->execute(['id' => (int) $attendance['id']]);
                     $attendance['scanNumber'] = 1;
                 } else {
                     $scanNumber = (int) ($existing['scan_number'] ?? 0);
@@ -3279,12 +3278,17 @@ final class Repository
                                 409
                             );
                         }
+                        // The row is inserted at its real scan number: a
+                        // placeholder 1 followed by an UPDATE would briefly
+                        // occupy the scan_number 1 slot that
+                        // uq_attendance_event_student_scan already guards.
                         $attendance = $this->checkIn(
                             ['eventId' => $eventId, 'studentId' => $studentId, 'verificationMethod' => $method],
                             $openMinutesBefore,
                             $closeMinutesAfter,
                             $timezone,
-                            $lateGraceMinutes
+                            $lateGraceMinutes,
+                            $nextScan
                         );
                         $attendance['message'] = "Welcome, {$studentName}! PM time in recorded.";
                     } else {
@@ -3296,9 +3300,6 @@ final class Repository
                         );
                     }
 
-                    $this->db->prepare(
-                        'UPDATE attendance_records SET scan_number = :n WHERE id = :id'
-                    )->execute(['n' => $nextScan, 'id' => (int) $attendance['id']]);
                     $attendance['scanNumber'] = $nextScan;
                 }
             }
