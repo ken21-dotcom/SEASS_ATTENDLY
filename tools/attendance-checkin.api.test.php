@@ -849,7 +849,7 @@ try {
 
         $me = http_client('GET', '/auth/me', null, $studentA['jar']);
         same(200, $me['status']);
-        same($publicId, (string) (response_data($me)['publicId'] ?? ''));
+        same($publicId, (string) (response_data($me)['user']['publicId'] ?? ''));
     });
 
     test('student profile save treats contactNumber as optional', function () use ($studentA, $suffix): void {
@@ -1174,7 +1174,7 @@ try {
         // The forced-change screen still needs its own identity.
         $me = http_client('GET', '/auth/me', null, $session['jar']);
         same(200, $me['status']);
-        same(true, response_data($me)['mustChangePassword']);
+        same(true, response_data($me)['user']['mustChangePassword']);
     });
 } catch (Throwable $e) {
     $failed++;

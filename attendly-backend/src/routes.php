@@ -151,7 +151,10 @@ function attendly_route(string $path, string $method, array $ctx): array
             return ['ok' => true];
         }],
         ['GET', '/auth/me', function () use ($auth): array {
-            return $auth->currentUser() ?? ['user' => null];
+            // Always the same shape: {user: object|null}. The signed-in branch
+            // used to return the user object directly, so every client had to
+            // guess which shape it received.
+            return ['user' => $auth->currentUser()];
         }],
         // Synchronizer token for state-changing requests. It requires a
         // signed-in session, so the client fetches it after login; login
