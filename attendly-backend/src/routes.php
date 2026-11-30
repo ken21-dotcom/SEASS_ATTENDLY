@@ -83,7 +83,7 @@ function attendly_route(string $path, string $method, array $ctx): array
         }],
 
         // ── Weather ──
-        ['GET', '/api/weather', function () use ($auth, $ctx): array {
+        ['GET', '/weather', function () use ($auth, $ctx): array {
             $auth->requireUser();
             $config = $ctx['config'] ?? [];
             $apiKey = $config['weather_api_key'] ?? '';
