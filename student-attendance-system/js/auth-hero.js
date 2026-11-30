@@ -12,7 +12,13 @@ function initHeroCarousel(container, slides) {
   container.innerHTML = buildHeroHTML(slides);
 
   // 2. Grab DOM elements
-  const hero = container.querySelector('.auth-hero');
+  // The pages make the mount point the hero itself (#authHero has class
+  // auth-hero), so buildHeroHTML() replaces its children and there is no
+  // .auth-hero descendant left to find.
+  const hero = container.classList.contains('auth-hero')
+    ? container
+    : container.querySelector('.auth-hero');
+  if (!hero) return;
   const bgSlides = hero.querySelectorAll('.auth-hero-slide');
   const slideContents = hero.querySelectorAll('.auth-hero-slide-content');
   const indicators = hero.querySelectorAll('.auth-hero-progress');
