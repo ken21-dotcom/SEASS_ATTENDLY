@@ -116,8 +116,8 @@ function browserFixtureSeed(PDO $db): array
             (public_id, name, event_date, start_time, end_time, venue, event_type,
              event_category, semester, target_department, attendance_type, status, created_by)
          VALUES
-            (:public_id, :name, :event_date, '08:00', '17:00', 'Browser Room', :event_type,
-             'minor', 'N/A', :target_department, :attendance_type, 'completed', :created_by)"
+            (:public_id, :name, :event_date, :start_time, :end_time, 'Browser Room', :event_type,
+             'minor', 'N/A', :target_department, :attendance_type, :status, :created_by)"
     );
 
     $events = [];
@@ -136,13 +136,34 @@ function browserFixtureSeed(PDO $db): array
             'public_id' => $publicId,
             'name' => $name,
             'event_date' => date('Y-m-d', strtotime($offset)),
+            'start_time' => '08:00',
+            'end_time' => '17:00',
             'event_type' => $eventType,
             'target_department' => $target,
             'attendance_type' => $attendanceType,
+            'status' => 'completed',
             'created_by' => $adminId,
         ]);
         $events[$publicId] = (int) $db->lastInsertId();
     }
+
+    // A live event so the kiosk scanner can be exercised. The kiosk only
+    // enables scanning inside the check-in window, which every event above is
+    // deliberately outside of. The window opens slightly in the past so the
+    // test never races the clock.
+    $insertEvent->execute([
+        'public_id' => 'BRWLIVE',
+        'name' => 'Browser Live Event',
+        'event_date' => date('Y-m-d'),
+        'start_time' => date('H:i', strtotime('-5 minutes')),
+        'end_time' => '23:59',
+        'event_type' => 'mandatory',
+        'target_department' => 'School of Nursing',
+        'attendance_type' => 'single',
+        'status' => 'scheduled',
+        'created_by' => $adminId,
+    ]);
+    $events['BRWLIVE'] = (int) $db->lastInsertId();
 
     $eventDate = date('Y-m-d', strtotime('-1 day'));
     $insertAttendance = $db->prepare(
