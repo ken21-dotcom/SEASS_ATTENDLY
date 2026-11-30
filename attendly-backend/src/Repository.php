@@ -2328,9 +2328,12 @@ final class Repository
      *                            '2nd Semester', 'Summer'); null means all.
      * @param string|null $department Optional department filter; null means all.
      * @param string|null $program Optional program filter; null means all.
+     * @param int|null $studentId Optional single-student filter; null means the
+     *                           whole roster. Used by the self-service standing
+     *                           endpoint so it cannot scan every student.
      * @return array{range:array{from:?string,to:?string,eventIds:int[],eventId:?int,semester:?string,department:?string,program:?string},events:array<int,array<string,mixed>>,students:array<int,array<string,mixed>>}
      */
-    public function listSanctionMatrix(?string $from = null, ?string $to = null, array $eventIds = [], ?string $semester = null, ?string $department = null, ?string $program = null): array
+    public function listSanctionMatrix(?string $from = null, ?string $to = null, array $eventIds = [], ?string $semester = null, ?string $department = null, ?string $program = null, ?int $studentId = null): array
     {
         $from = $from !== null && trim($from) !== '' ? trim($from) : null;
         $to = $to !== null && trim($to) !== '' ? trim($to) : null;
@@ -2434,6 +2437,10 @@ final class Repository
             }
             $attendanceSql .= ' AND e.id IN (' . implode(', ', $placeholders) . ')';
         }
+        if ($studentId !== null) {
+            $attendanceSql .= ' AND a.student_id = :student_id';
+            $attendanceParams['student_id'] = $studentId;
+        }
         $attendanceStmt = $this->db->prepare($attendanceSql);
         $attendanceStmt->execute($attendanceParams);
 
@@ -2494,6 +2501,10 @@ final class Repository
         if ($program !== null) {
             $studentSql .= ' AND s.program = :program';
             $studentParams['program'] = $program;
+        }
+        if ($studentId !== null) {
+            $studentSql .= ' AND s.user_id = :student_id';
+            $studentParams['student_id'] = $studentId;
         }
         $studentSql .= ' ORDER BY s.last_name, s.first_name';
 
@@ -2580,7 +2591,7 @@ final class Repository
      */
     public function getStudentSanctionStatus(int $studentId): array
     {
-        $matrix = $this->listSanctionMatrix();
+        $matrix = $this->listSanctionMatrix(studentId: $studentId);
 
         foreach ($matrix['students'] as $row) {
             if ((int) $row['studentId'] !== $studentId) {
