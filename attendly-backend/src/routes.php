@@ -180,8 +180,10 @@ function attendly_route(string $path, string $method, array $ctx): array
         ['POST', '/auth/reset-password', function () use ($repo, $ctx): array {
             $ctx['limiter']->consume('reset-password-ip', (string) ($_SERVER['REMOTE_ADDR'] ?? 'unknown'), 20, 900);
             $body = Response::body();
+            $email = Response::requireString($body, 'email');
+            $ctx['limiter']->consume('reset-password-account', strtolower(trim($email)), 10, 900);
             return $repo->resetPassword(
-                Response::requireString($body, 'email'),
+                $email,
                 Response::requireString($body, 'otp'),
                 Response::requireString($body, 'password')
             );
