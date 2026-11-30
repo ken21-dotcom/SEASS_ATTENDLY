@@ -46,11 +46,16 @@ final class Repository
     }
 
     /**
-     * Open (and create if needed) the SQLite queue database.
+     * Open the SQLite queue database.
      *
      * The queue is intentionally a second data store: MySQL holds the core
-     * business data while SQLite holds the asynchronous job queue. This
-     * proves the system spans two data stores.
+     * business data while SQLite holds the asynchronous job queue.
+     *
+     * The schema is applied by scripts/init-queue.php, not here: running DDL on
+     * every request is wasted work, and a request handler is the wrong place to
+     * discover that the table is missing. A queue that cannot be opened or has
+     * no schema answers 503 rather than 500, because the failure is temporary
+     * or a setup step, not a bug in the caller's request.
      *
      * @return PDO
      */
@@ -62,20 +67,23 @@ final class Repository
         }
 
         $path = __DIR__ . '/../queue.sqlite';
-        $pdo = new PDO('sqlite:' . $path);
-        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-        $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+        try {
+            $pdo = new PDO('sqlite:' . $path);
+            $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+            $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
 
-        $pdo->exec(<<<'SQL'
-            CREATE TABLE IF NOT EXISTS job_queue (
-                id          INTEGER PRIMARY KEY AUTOINCREMENT,
-                job_type    TEXT    NOT NULL,
-                payload     TEXT    NOT NULL,
-                status      TEXT    NOT NULL DEFAULT 'pending',
-                attempts    INTEGER NOT NULL DEFAULT 0,
-                created_at  TEXT    NOT NULL DEFAULT (datetime('now'))
-            )
-        SQL);
+            $hasTable = $pdo->query(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'job_queue'"
+            )->fetchColumn();
+        } catch (PDOException $e) {
+            error_log('[attendly] queue database unavailable: ' . $e->getMessage());
+            Response::fail('queue_unavailable', 'The job queue is unavailable. Try again later.', 503);
+        }
+
+        if ($hasTable === false) {
+            error_log('[attendly] job_queue table is missing; run php scripts/init-queue.php');
+            Response::fail('queue_unavailable', 'The job queue is unavailable. Try again later.', 503);
+        }
 
         return $pdo;
     }

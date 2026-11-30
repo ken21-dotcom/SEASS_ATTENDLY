@@ -35,17 +35,15 @@ function getQueueDb(): PDO
     $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
     $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
 
-    // Create the queue table on the fly if it does not exist.
-    $pdo->exec(<<<'SQL'
-        CREATE TABLE IF NOT EXISTS job_queue (
-            id          INTEGER PRIMARY KEY AUTOINCREMENT,
-            job_type    TEXT    NOT NULL,
-            payload     TEXT    NOT NULL,
-            status      TEXT    NOT NULL DEFAULT 'pending',
-            attempts    INTEGER NOT NULL DEFAULT 0,
-            created_at  TEXT    NOT NULL DEFAULT (datetime('now'))
-        )
-    SQL);
+    // The schema is applied by scripts/init-queue.php. Creating it here as
+    // well would mean two places own the table definition, and a change to one
+    // silently diverges from the other.
+    $hasTable = $pdo->query(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'job_queue'"
+    )->fetchColumn();
+    if ($hasTable === false) {
+        throw new RuntimeException('job_queue table is missing; run: php scripts/init-queue.php');
+    }
 
     return $pdo;
 }
