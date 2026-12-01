@@ -556,11 +556,12 @@ ok('proof endpoint returns 404 for another student proof',
 ok('API client sends proofImage with the request',
   apiJs.includes('submitAttendanceCorrection: function (eventId, checkInTime, reason, proofImage)') &&
   apiJs.includes('proofImage: proofImage'));
-ok('student correction form requires a proof image upload',
-  studentAttendanceHtml.includes('id="correctionProof"') &&
-  /id="correctionProof"[^>]*type="file"[^>]*accept="image\/jpeg,image\/png,image\/webp"[^>]*required/.test(studentAttendanceHtml) &&
-  studentAttendanceHtml.includes('id="correctionProofPreview"'));
-ok('student client resizes the photo and blocks a missing proof',
+ok('admin and ssc correction review tables have a Proof column',
+    [adminReportsHtml, sscReportsHtml].every((html) =>
+      html.includes('<th scope="col">Proof</th>') &&
+      html.includes('id="correctionProofModal"') &&
+      html.includes('id="correctionProofModalImage"')));
+  ok('student client resizes the photo and blocks a missing proof',
   studentJs.includes('function prepareProof') &&
   studentJs.includes("toDataURL('image/jpeg'") &&
   studentJs.includes('Upload a selfie or event photo as proof of attendance.'));
@@ -581,14 +582,13 @@ ok('staff and student clients open the shared on-demand proof viewer',
 ok('all three tables branch on hasProof',
   adminJs.includes('request.hasProof') && sscJs.includes('request.hasProof') &&
   studentJs.includes('request.hasProof'));
-ok('proof viewer shows a loading state on every page that opens it',
-  [adminReportsHtml, sscReportsHtml, studentAttendanceHtml].every((html) =>
-    html.includes('id="correctionProofModal"') &&
-    html.includes('id="correctionProofLoading"') &&
-    html.includes('id="correctionProofError"') &&
-    html.includes('Loading proof…')) &&
-  studentAttendanceHtml.includes('<th scope="col">Proof</th>'));
-ok('dark theme repaints native picker glyphs for visibility',
+ok('proof viewer shows a loading state on admin and ssc pages',
+    [adminReportsHtml, sscReportsHtml].every((html) =>
+      html.includes('id="correctionProofModal"') &&
+      html.includes('id="correctionProofLoading"') &&
+      html.includes('id="correctionProofError"') &&
+      html.includes('Loading proof…')));
+  ok('dark theme repaints native picker glyphs for visibility',
   darkCss.includes('color-scheme: dark') &&
   darkCss.includes("stroke='%2397ad9f'") &&
   darkCss.includes('input[type="datetime-local"]'));

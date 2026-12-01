@@ -108,16 +108,15 @@ function browserFixtureSeed(PDO $db): array
         'department' => 'School of Nursing',
         'program' => 'BSN',
         'year_level' => '2',
-        'block' => 'B',
     ]);
 
     $insertEvent = $db->prepare(
         "INSERT INTO events
             (public_id, name, event_date, start_time, end_time, venue, event_type,
-             event_category, semester, target_department, attendance_type, status, created_by)
+             event_category, semester, target_school, attendance_type, status, created_by)
          VALUES
             (:public_id, :name, :event_date, :start_time, :end_time, 'Browser Room', :event_type,
-             'minor', 'N/A', :target_department, :attendance_type, :status, :created_by)"
+             'minor', 'N/A', :target_school, :attendance_type, :status, :created_by)"
     );
 
     $events = [];
@@ -128,7 +127,7 @@ function browserFixtureSeed(PDO $db): array
         ['BRWABS2', 'Browser Absence Two', '-4 days', 'mandatory', 'School of Nursing', 'single'],
         ['BRWABS3', 'Browser Absence Three', '-5 days', 'mandatory', 'School of Nursing', 'single'],
         ['BRWABS4', 'Browser Absence Four', '-6 days', 'mandatory', 'School of Nursing', 'single'],
-        ['BRWOTH', 'Browser Other Department Event', '-7 days', 'mandatory', 'School of Computer Studies', 'single'],
+        ['BRWOTH', 'Browser Other Department Event', '-7 days', 'mandatory', 'School of Computing Studies', 'single'],
     ];
 
     foreach ($eventRows as [$publicId, $name, $offset, $eventType, $target, $attendanceType]) {
@@ -139,7 +138,7 @@ function browserFixtureSeed(PDO $db): array
             'start_time' => '08:00',
             'end_time' => '17:00',
             'event_type' => $eventType,
-            'target_department' => $target,
+            'target_school' => $target,
             'attendance_type' => $attendanceType,
             'status' => 'completed',
             'created_by' => $adminId,
@@ -158,7 +157,7 @@ function browserFixtureSeed(PDO $db): array
         'start_time' => date('H:i', strtotime('-5 minutes')),
         'end_time' => '23:59',
         'event_type' => 'mandatory',
-        'target_department' => 'School of Nursing',
+        'target_school' => 'School of Nursing',
         'attendance_type' => 'single',
         'status' => 'scheduled',
         'created_by' => $adminId,

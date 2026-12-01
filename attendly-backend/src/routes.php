@@ -130,10 +130,10 @@ function attendly_route(string $path, string $method, array $ctx): array
                 'studentIdNumber' => Response::requireString($body, 'studentIdNumber'),
                 'email'           => Response::requireString($body, 'email'),
                 'password'        => Response::requireString($body, 'password'),
-                'department'      => Response::requireString($body, 'department'),
+                'school'          => (string) ($body['school'] ?? $body['department'] ?? ''),
+                'department'      => (string) ($body['school'] ?? $body['department'] ?? ''),
                 'program'         => Response::requireString($body, 'program'),
                 'yearLevel'       => Response::requireString($body, 'yearLevel'),
-                'block'           => Response::requireString($body, 'block'),
             ]);
         }],
         ['POST', '/auth/verify-otp', function () use ($repo, $ctx): array {
@@ -199,11 +199,14 @@ function attendly_route(string $path, string $method, array $ctx): array
             $status = query_string('status');
             $role   = query_string('role');
 
-            if ($status !== null || $role !== null) {
-                if ($viewer['role'] !== 'admin') {
-                    Response::fail('forbidden', 'Only administrators can filter user records.', 403);
-                }
+            // A status filter only narrows the rows a viewer already sees, so
+            // officers may use it too — the kiosk hydrates active students
+            // only. Role filters stay administrator-only.
+            if ($role !== null && $viewer['role'] !== 'admin') {
+                Response::fail('forbidden', 'Only administrators can filter user records.', 403);
+            }
 
+            if ($status !== null || $role !== null) {
                 $status = $status !== null ? strtolower($status) : null;
                 $role   = $role !== null ? strtolower($role) : null;
 
@@ -310,7 +313,8 @@ function attendly_route(string $path, string $method, array $ctx): array
                 'eventType'   => $body['eventType'] ?? 'mandatory',
                 'eventCategory' => $body['eventCategory'] ?? null,
                 'semester'    => $body['semester'] ?? 'N/A',
-                'targetDepartment' => $body['targetDepartment'] ?? null,
+                'targetSchool'     => $body['targetSchool'] ?? $body['targetDepartment'] ?? null,
+                'targetDepartment' => $body['targetSchool'] ?? $body['targetDepartment'] ?? null,
                 'attendanceType' => $body['attendanceType'] ?? 'single',
                 'description' => $body['description'] ?? null,
                 'checkoutOpenMinutes'  => $body['checkoutOpenMinutes']
@@ -374,7 +378,8 @@ function attendly_route(string $path, string $method, array $ctx): array
             return $repo->listAttendanceReport(
                 [
                     'eventId' => $eventId,
-                    'department' => query_string('department'),
+                    'school'     => query_string('school') ?? query_string('school') ?? query_string('department'),
+                'department' => query_string('school') ?? query_string('department'),
                     'program' => query_string('program'),
                     'yearLevel' => $yearLevel,
                     'semester' => $semester,

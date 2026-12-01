@@ -36,7 +36,7 @@ const STORAGE_KEYS = Object.freeze({
  * `attendly_*` key once on the next load — used to clear demo
  * accounts and stale caches from earlier builds.
  */
-const DATA_VERSION = '6-qr';
+const DATA_VERSION = '7-school-noblock';
 
 
 /* ============================================================
@@ -47,17 +47,21 @@ const DATA_VERSION = '6-qr';
    deployment pulls departments/courses from the registrar.
    ============================================================ */
 
-const DEPARTMENTS = Object.freeze([
-  'School of Computer Studies',
+const SCHOOLS = Object.freeze([
+  'School of Computing Studies',
   'School of Nursing',
-  'School of Business Management',
+  'School of Business and Management',
 ]);
 
-const COURSES_BY_DEPARTMENT = Object.freeze({
-  'School of Computer Studies': ['BSIT'],
+const DEPARTMENTS = SCHOOLS;
+
+const COURSES_BY_SCHOOL = Object.freeze({
+  'School of Computing Studies': ['BSIT'],
   'School of Nursing': ['BSN'],
-  'School of Business Management': ['BSEntrep', 'BSHM', 'BSTM'],
+  'School of Business and Management': ['BSEntrep', 'BSHM', 'BSTM'],
 });
+
+const COURSES_BY_DEPARTMENT = COURSES_BY_SCHOOL;
 
 /** Full display labels for the short program codes stored in records. */
 const PROGRAM_LABELS = Object.freeze({
@@ -451,21 +455,24 @@ const PROGRAM_ALIASES = Object.freeze({
   BSTM: 'BSTM',
 });
 
-const DEPARTMENT_ALIASES = Object.freeze({
-  'SCHOOL OF COMPUTER STUDIES': 'School of Computer Studies',
-  'SCHOOL OF COMPUTING STUDIES': 'School of Computer Studies',
-  'COLLEGE OF COMPUTER STUDIES': 'School of Computer Studies',
-  'COLLEGE OF INFORMATION TECHNOLOGY': 'School of Computer Studies',
-  'SCS': 'School of Computer Studies',
+const SCHOOL_ALIASES = Object.freeze({
+  'SCHOOL OF COMPUTER STUDIES': 'School of Computing Studies',
+  'SCHOOL OF COMPUTING STUDIES': 'School of Computing Studies',
+  'COLLEGE OF COMPUTER STUDIES': 'School of Computing Studies',
+  'COLLEGE OF COMPUTING STUDIES': 'School of Computing Studies',
+  'COLLEGE OF INFORMATION TECHNOLOGY': 'School of Computing Studies',
+  'SCS': 'School of Computing Studies',
   'SCHOOL OF NURSING': 'School of Nursing',
   'COLLEGE OF NURSING': 'School of Nursing',
   'SON': 'School of Nursing',
-  'SCHOOL OF BUSINESS MANAGEMENT': 'School of Business Management',
-  'SCHOOL OF BUSINESS AND ADMINISTRATION': 'School of Business Management',
-  'SCHOOL OF BUSINESS AND MANAGEMENT': 'School of Business Management',
-  'COLLEGE OF BUSINESS': 'School of Business Management',
-  'SBM': 'School of Business Management',
+  'SCHOOL OF BUSINESS MANAGEMENT': 'School of Business and Management',
+  'SCHOOL OF BUSINESS AND ADMINISTRATION': 'School of Business and Management',
+  'SCHOOL OF BUSINESS AND MANAGEMENT': 'School of Business and Management',
+  'COLLEGE OF BUSINESS': 'School of Business and Management',
+  'SBM': 'School of Business and Management',
 });
+
+const DEPARTMENT_ALIASES = SCHOOL_ALIASES;
 
 /**
  * Resolve a legacy/full program name to its canonical short code.
@@ -491,23 +498,31 @@ function normalizeProgramCode(value) {
 }
 
 /** Resolve a legacy school name to its canonical school. */
-function normalizeDepartmentName(value) {
+function normalizeSchoolName(value) {
   const raw = String(value || '').trim();
   if (!raw) return '';
   const key = raw.toUpperCase()
     .replace(/\s*\([^)]*\)\s*/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  return DEPARTMENT_ALIASES[key] || '';
+  return SCHOOL_ALIASES[key] || '';
+}
+
+function normalizeDepartmentName(value) {
+  return normalizeSchoolName(value);
 }
 
 /** Return the school that owns a program code. */
-function departmentForProgram(program) {
+function schoolForProgram(program) {
   const code = normalizeProgramCode(program);
   if (!code) return '';
-  const match = Object.entries(COURSES_BY_DEPARTMENT)
+  const match = Object.entries(COURSES_BY_SCHOOL)
     .find(([, courses]) => courses.includes(code));
   return match ? match[0] : '';
+}
+
+function departmentForProgram(program) {
+  return schoolForProgram(program);
 }
 
 /** Full display label for a program code (falls back to the code). */
@@ -521,8 +536,10 @@ function programLabel(program) {
  */
 function getStudentOrgTaxonomy() {
   return {
-    departments: [...DEPARTMENTS],
-    coursesByDept: Object.fromEntries(Object.entries(COURSES_BY_DEPARTMENT).map(([d, cs]) => [d, [...cs]])),
+    schools: [...SCHOOLS],
+    departments: [...SCHOOLS],
+    coursesBySchool: Object.fromEntries(Object.entries(COURSES_BY_SCHOOL).map(([s, cs]) => [s, [...cs]])),
+    coursesByDept: Object.fromEntries(Object.entries(COURSES_BY_SCHOOL).map(([s, cs]) => [s, [...cs]])),
     yearLevels: [...YEAR_LEVELS],
   };
 }
@@ -551,16 +568,15 @@ function normalizeStudentOrg(student) {
   const pick = (v) => (typeof v === 'string' && v.trim() ? v.trim() : UNASSIGNED);
   const rawCourse = student && (student.course || student.program);
   const course = normalizeProgramCode(rawCourse) || pick(rawCourse);
-  const rawDepartment = student && student.department;
-  const department = departmentForProgram(course)
-    || normalizeDepartmentName(rawDepartment)
-    || pick(rawDepartment);
+  const rawSchool = student && (student.school || student.department);
+  const school = schoolForProgram(course)
+    || normalizeSchoolName(rawSchool)
+    || pick(rawSchool);
   return {
-    department,
-    // The API/database calls this field `program`; older local records use
-    // `course`. Prefer the canonical program code when both are present.
+    school,
+    department: school,
     course,
-    yearLevel:  pick(student && student.yearLevel),
+    yearLevel: pick(student && student.yearLevel),
   };
 }
 
@@ -576,20 +592,18 @@ function normalizeStudentOrg(student) {
  */
 function applyStudentFilters(students, filters, query) {
   const f = filters || {};
-  const dept  = (f.department  || '').trim();
+  const school = (f.school || f.department || '').trim();
   const course = (f.course     || '').trim();
-  const year  = (f.yearLevel   || '').trim();
-  const block = (f.block       || '').trim();
+  const year   = (f.yearLevel  || '').trim();
   const enrollment = (f.fingerprintEnrollment || '').trim();
-  const q     = (query         || '').trim().toLowerCase();
+  const q      = (query         || '').trim().toLowerCase();
 
   return students.filter(student => {
     const fingersDone = studentFingerprintFingersCompleted(student);
     const org = normalizeStudentOrg(student);
-    if (dept  && org.department !== dept)  return false;
-    if (course && org.course    !== course) return false;
-    if (year  && org.yearLevel  !== year)  return false;
-    if (block && String(student.block || '').trim() !== block) return false;
+    if (school && org.school !== school) return false;
+    if (course && org.course !== course) return false;
+    if (year   && org.yearLevel !== year) return false;
     if (enrollment === 'incomplete' && fingersDone >= 10) return false;
     if (enrollment === 'complete' && fingersDone < 10) return false;
     if (q) {
@@ -617,15 +631,15 @@ function studentFingerprintFingersCompleted(student) {
  */
 function groupStudentsByOrg(students) {
   const groups = [];
-  const byDept = new Map(); // department -> Map(course -> course group)
+  const bySchool = new Map();
 
   students.forEach(student => {
     const org = normalizeStudentOrg(student);
-    if (!byDept.has(org.department)) {
-      byDept.set(org.department, new Map());
-      groups.push({ department: org.department, courses: [] });
+    if (!bySchool.has(org.school)) {
+      bySchool.set(org.school, new Map());
+      groups.push({ school: org.school, department: org.school, courses: [] });
     }
-    const courseMap = byDept.get(org.department);
+    const courseMap = bySchool.get(org.school);
     if (!courseMap.has(org.course)) {
       courseMap.set(org.course, { course: org.course, students: [] });
       groups[groups.length - 1].courses.push(courseMap.get(org.course));
@@ -636,8 +650,8 @@ function groupStudentsByOrg(students) {
   const unassignedRank = (value) => value === UNASSIGNED ? 1 : 0;
 
   groups.sort((a, b) =>
-    (unassignedRank(a.department) - unassignedRank(b.department)) ||
-    a.department.localeCompare(b.department));
+    (unassignedRank(a.school) - unassignedRank(b.school)) ||
+    a.school.localeCompare(b.school));
 
   groups.forEach(group => {
     group.courses.sort((a, b) =>
@@ -665,8 +679,9 @@ function backfillStudentOrg() {
   users.forEach((student) => {
     if (!student || student.role !== 'student') return;
     const org = normalizeStudentOrg(student);
-    if (student.department !== org.department) {
-      student.department = org.department;
+    if (student.school !== org.school || student.department !== org.school) {
+      student.school = org.school;
+      student.department = org.school;
       changed = true;
     }
     if (student.program !== org.course) {

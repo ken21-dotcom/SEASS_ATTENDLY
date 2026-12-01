@@ -97,7 +97,7 @@ try {
         throw new RuntimeException('Could not hash the demo account password.');
     }
 
-    $department = ProgramCatalog::departmentForProgram('BSIT') ?? 'School of Computer Studies';
+    $department = ProgramCatalog::departmentForProgram('BSIT') ?? 'School of Computing Studies';
 
     $mysql->beginTransaction();
     try {
@@ -151,9 +151,9 @@ try {
 
         $mysql->prepare(
             "INSERT INTO students
-                (user_id, student_id_number, first_name, last_name, department, program, year_level, block, approved_by, approved_at)
+                (user_id, student_id_number, first_name, last_name, school, program, year_level, approved_by, approved_at)
              VALUES
-                (:user_id, '2026-00001', 'Test', 'Student', :department, 'BSIT', '3rd Year', '1-A', :approved_by, NOW())"
+                (:user_id, '2026-00001', 'Test', 'Student', :department, 'BSIT', '3rd Year', :approved_by, NOW())"
         )->execute([
             'user_id' => $studentId,
             'department' => $department,
@@ -194,7 +194,7 @@ try {
         "SELECT u.id, u.public_id, u.role, u.email, u.display_name, u.status, u.password_hash,
                 a.user_id AS is_admin,
                 o.position AS officer_position, o.status AS officer_status,
-                s.student_id_number, s.first_name, s.last_name, s.department, s.program, s.year_level
+                s.student_id_number, s.first_name, s.last_name, s.school, s.program, s.year_level
          FROM users u
          LEFT JOIN administrators a ON a.user_id = u.id
          LEFT JOIN ssc_officers o ON o.user_id = u.id

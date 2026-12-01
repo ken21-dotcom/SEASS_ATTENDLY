@@ -294,19 +294,20 @@ async function registerAccount(student) {
   const program = (typeof normalizeProgramCode === 'function'
     ? normalizeProgramCode(rawProgram)
     : '') || rawProgram;
-  const department = (typeof departmentForProgram === 'function'
-    ? departmentForProgram(program)
-    : '') || String(data.department || '').trim();
+  const school = (typeof schoolForProgram === 'function'
+    ? schoolForProgram(program)
+    : (typeof departmentForProgram === 'function' ? departmentForProgram(program) : ''))
+    || String(data.school || data.department || '').trim();
 
   const payload = {
     firstName: String(data.firstName || '').trim(),
     lastName: String(data.lastName || '').trim(),
     email: String(data.email || '').trim().toLowerCase(),
-    department: department,
+    school: school,
+    department: school,
     program: program,
     yearLevel: String(data.yearLevel || '').trim(),
     studentIdNumber: String(data.studentIdNumber || '').trim(),
-    block: String(data.block || '').trim(),
     password: data.password
   };
 
@@ -671,13 +672,18 @@ document.addEventListener('DOMContentLoaded', function () {
   // ── Signup form ──
   if (signupForm) {
     // Populate dropdowns from data.js if available
-    const deptSelect = document.getElementById('signupDepartment');
+    const deptSelect = document.getElementById('signupSchool') || document.getElementById('signupDepartment');
     const courseSelect = document.getElementById('signupCourse');
     const yearSelect = document.getElementById('signupYear');
 
     if (deptSelect && typeof DEPARTMENTS !== 'undefined') {
-      deptSelect.innerHTML = '<option value="" disabled selected>Select Department</option>' +
-        DEPARTMENTS.map(function (d) { return '<option value="' + d.code + '">' + d.name + '</option>'; }).join('');
+      const schools = (typeof SCHOOLS !== 'undefined' ? SCHOOLS : (typeof DEPARTMENTS !== 'undefined' ? DEPARTMENTS : []));
+      deptSelect.innerHTML = '<option value="" disabled selected>Select School</option>' +
+        schools.map(function (s) {
+          const val = typeof s === 'string' ? s : (s.code || s.name);
+          const name = typeof s === 'string' ? s : s.name;
+          return '<option value="' + val + '">' + name + '</option>';
+        }).join('');
     }
 
     if (yearSelect) {
@@ -689,12 +695,17 @@ document.addEventListener('DOMContentLoaded', function () {
         '<option value="5">5th Year</option>';
     }
 
-    if (deptSelect && courseSelect && typeof COURSES !== 'undefined') {
+    if (deptSelect && courseSelect) {
       deptSelect.addEventListener('change', function () {
-        const dept = deptSelect.value;
-        const matching = COURSES.filter(function (c) { return c.department === dept; });
+        const selectedSchool = deptSelect.value;
+        const coursesMap = (typeof COURSES_BY_SCHOOL !== 'undefined' ? COURSES_BY_SCHOOL : (typeof COURSES_BY_DEPARTMENT !== 'undefined' ? COURSES_BY_DEPARTMENT : {}));
+        const available = coursesMap[selectedSchool] || [];
+        const labels = typeof PROGRAM_LABELS !== 'undefined' ? PROGRAM_LABELS : {};
         courseSelect.innerHTML = '<option value="" disabled selected>Select Course / Program</option>' +
-          matching.map(function (c) { return '<option value="' + c.code + '">' + c.name + '</option>'; }).join('');
+          available.map(function (c) {
+            const label = labels[c] || c;
+            return '<option value="' + c + '">' + label + '</option>';
+          }).join('');
       });
     }
 
@@ -740,7 +751,7 @@ document.addEventListener('DOMContentLoaded', function () {
       const program = courseSelect?.value;
       const yearLevel = yearSelect?.value;
       const studentIdNumber = document.getElementById('signup-student-id-field')?.value.trim();
-      const block = document.getElementById('signup-block-field')?.value.trim();
+      // Block removed
       const password = passInput?.value;
       const confirmPassword = document.getElementById('signup-confirm-field')?.value;
       const terms = document.getElementById('signup-terms')?.checked;
@@ -762,11 +773,11 @@ document.addEventListener('DOMContentLoaded', function () {
       markField('signup-first-name-field', firstName);
       markField('signup-last-name-field', lastName);
       markField('signup-email-field', email && email.includes('@'));
-      markField('signupDepartment', department);
+      markField('signupSchool', department); markField('signupDepartment', department);
       markField('signupCourse', program);
       markField('signupYear', yearLevel);
       markField('signup-student-id-field', studentIdNumber);
-      markField('signup-block-field', block);
+      // Block removed
       markField('signup-password-field', password && password.length >= 8);
       markField('signup-confirm-field', password === confirmPassword);
 
@@ -794,7 +805,7 @@ document.addEventListener('DOMContentLoaded', function () {
             program: program,
             yearLevel: yearLevel,
             studentIdNumber: studentIdNumber,
-            block: block,
+            
             password: password
           });
           if (response === false) {

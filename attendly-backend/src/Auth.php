@@ -236,6 +236,66 @@ final class Auth
         return $stmt->fetchColumn() === 'approved';
     }
 
+  /**
+   * Generate SQL scope condition for a user's role and school/program limits.
+   * Returns [condition, params] for prepared statements.
+   */
+  public function scopeFor(array $user, string $resourceType): array {
+    $role = $user['role'] ?? '';
+    $school = $user['scope_school'] ?? null;
+    $program = $user['scope_program'] ?? null;
+
+    switch ($resourceType) {
+      case 'students':
+        return match($role) {
+          'administrator', 'dsa_staff' => ['condition' => '1=1', 'params' => []],
+          'scs_staff' => ['condition' => 's.school = :scope_school', 'params' => ['scope_school' => $school]],
+          'ssc_officer' => ['condition' => '1=1', 'params' => []],
+          'psits_officer' => ['condition' => 's.program = :scope_program', 'params' => ['scope_program' => $program]],
+          'student' => ['condition' => 's.user_id = :self_user_id', 'params' => ['self_user_id' => $user['id']]],
+          default => ['condition' => '0=1', 'params' => []]
+        };
+      case 'events':
+        return match($role) {
+          'administrator', 'dsa_staff' => ['condition' => '1=1', 'params' => []],
+          'scs_staff' => ['condition' => '(e.target_school = :scope_school OR e.target_school IS NULL)', 'params' => ['scope_school' => $school]],
+          'ssc_officer' => ['condition' => '1=1', 'params' => []],
+          'psits_officer' => ['condition' => '(e.target_school = :scope_school OR e.target_school IS NULL)', 'params' => ['scope_school' => $school]],
+          'student' => ['condition' => '1=1', 'params' => []],
+          default => ['condition' => '0=1', 'params' => []]
+        };
+      case 'attendance':
+        return match($role) {
+          'administrator', 'dsa_staff' => ['condition' => '1=1', 'params' => []],
+          'scs_staff' => ['condition' => 's.school = :scope_school', 'params' => ['scope_school' => $school]],
+          'ssc_officer' => ['condition' => '1=1', 'params' => []],
+          'psits_officer' => ['condition' => 's.program = :scope_program', 'params' => ['scope_program' => $program]],
+          'student' => ['condition' => 'ar.student_id = :self_id', 'params' => ['self_id' => $user['id']]],
+          default => ['condition' => '0=1', 'params' => []]
+        };
+      case 'corrections':
+        return match($role) {
+          'administrator', 'dsa_staff' => ['condition' => '1=1', 'params' => []],
+          'scs_staff' => ['condition' => 's.school = :scope_school', 'params' => ['scope_school' => $school]],
+          'ssc_officer' => ['condition' => '1=1', 'params' => []],
+          'psits_officer' => ['condition' => 's.program = :scope_program', 'params' => ['scope_program' => $program]],
+          'student' => ['condition' => 'ac.student_id = :self_id', 'params' => ['self_id' => $user['id']]],
+          default => ['condition' => '0=1', 'params' => []]
+        };
+      case 'reports':
+        return match($role) {
+          'administrator', 'dsa_staff' => ['condition' => '1=1', 'params' => []],
+          'scs_staff' => ['condition' => 's.school = :scope_school', 'params' => ['scope_school' => $school]],
+          'ssc_officer' => ['condition' => '1=1', 'params' => []],
+          'psits_officer' => ['condition' => 's.program = :scope_program', 'params' => ['scope_program' => $program]],
+          'student' => ['condition' => '0=1', 'params' => []],
+          default => ['condition' => '0=1', 'params' => []]
+        };
+      default:
+        return ['condition' => '0=1', 'params' => []];
+    }
+  }
+
     /**
      * Best-effort human name; falls back to the account email.
      */

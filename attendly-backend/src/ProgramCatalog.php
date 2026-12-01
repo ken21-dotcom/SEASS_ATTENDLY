@@ -16,23 +16,28 @@ final class ProgramCatalog
     /** Canonical program code => school and display label. */
     public const PROGRAMS = [
         'BSIT' => [
-            'department' => 'School of Computer Studies',
+            'school'     => 'School of Computing Studies',
+            'department' => 'School of Computing Studies',
             'label'      => 'BSIT – Bachelor of Science in Information Technology',
         ],
         'BSN' => [
+            'school'     => 'School of Nursing',
             'department' => 'School of Nursing',
             'label'      => 'BSN – Bachelor of Science in Nursing',
         ],
         'BSEntrep' => [
-            'department' => 'School of Business Management',
+            'school'     => 'School of Business and Management',
+            'department' => 'School of Business and Management',
             'label'      => 'BSEntrep – Bachelor of Science in Entrepreneurship',
         ],
         'BSHM' => [
-            'department' => 'School of Business Management',
+            'school'     => 'School of Business and Management',
+            'department' => 'School of Business and Management',
             'label'      => 'BSHM – Bachelor of Science in Hospitality Management',
         ],
         'BSTM' => [
-            'department' => 'School of Business Management',
+            'school'     => 'School of Business and Management',
+            'department' => 'School of Business and Management',
             'label'      => 'BSTM – Bachelor of Science in Tourism Management',
         ],
     ];
@@ -88,14 +93,20 @@ final class ProgramCatalog
     }
 
     /** Canonical school for a program, or null when the program is unknown. */
-    public static function departmentForProgram(?string $program): ?string
+    public static function schoolForProgram(?string $program): ?string
     {
         $code = self::normalizeProgram($program);
-        return $code === null ? null : self::PROGRAMS[$code]['department'];
+        return $code === null ? null : self::PROGRAMS[$code]['school'];
+    }
+
+    /** @deprecated Use schoolForProgram */
+    public static function departmentForProgram(?string $program): ?string
+    {
+        return self::schoolForProgram($program);
     }
 
     /** Resolve legacy school names to the canonical school. */
-    public static function normalizeDepartment(?string $value): ?string
+    public static function normalizeSchool(?string $value): ?string
     {
         if ($value === null) {
             return null;
@@ -110,22 +121,29 @@ final class ProgramCatalog
         $key = trim($key);
 
         $aliases = [
-            'SCHOOL OF COMPUTER STUDIES'           => 'School of Computer Studies',
-            'SCHOOL OF COMPUTING STUDIES'          => 'School of Computer Studies',
-            'COLLEGE OF COMPUTER STUDIES'          => 'School of Computer Studies',
-            'COLLEGE OF INFORMATION TECHNOLOGY'    => 'School of Computer Studies',
-            'SCS'                                  => 'School of Computer Studies',
+            'SCHOOL OF COMPUTER STUDIES'           => 'School of Computing Studies',
+            'SCHOOL OF COMPUTING STUDIES'          => 'School of Computing Studies',
+            'COLLEGE OF COMPUTER STUDIES'          => 'School of Computing Studies',
+            'COLLEGE OF COMPUTING STUDIES'         => 'School of Computing Studies',
+            'COLLEGE OF INFORMATION TECHNOLOGY'    => 'School of Computing Studies',
+            'SCS'                                  => 'School of Computing Studies',
             'SCHOOL OF NURSING'                    => 'School of Nursing',
             'COLLEGE OF NURSING'                   => 'School of Nursing',
             'SON'                                  => 'School of Nursing',
-            'SCHOOL OF BUSINESS MANAGEMENT'        => 'School of Business Management',
-            'SCHOOL OF BUSINESS AND ADMINISTRATION' => 'School of Business Management',
-            'SCHOOL OF BUSINESS AND MANAGEMENT'    => 'School of Business Management',
-            'COLLEGE OF BUSINESS'                  => 'School of Business Management',
-            'SBM'                                  => 'School of Business Management',
+            'SCHOOL OF BUSINESS MANAGEMENT'        => 'School of Business and Management',
+            'SCHOOL OF BUSINESS AND ADMINISTRATION' => 'School of Business and Management',
+            'SCHOOL OF BUSINESS AND MANAGEMENT'    => 'School of Business and Management',
+            'COLLEGE OF BUSINESS'                  => 'School of Business and Management',
+            'SBM'                                  => 'School of Business and Management',
         ];
 
         return $aliases[$key] ?? null;
+    }
+
+    /** @deprecated Use normalizeSchool */
+    public static function normalizeDepartment(?string $value): ?string
+    {
+        return self::normalizeSchool($value);
     }
 
     /** Full display label for a canonical program code. */

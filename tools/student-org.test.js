@@ -46,15 +46,15 @@ const run = (script) => vm.runInContext(script, context);
 /* ── Canonical taxonomy ─────────────────────────────────────────── */
 
 ok('Computer Studies owns BSIT',
-  run("departmentForProgram('BSIT')") === 'School of Computer Studies');
+  run("departmentForProgram('BSIT')") === 'School of Computing Studies');
 ok('Nursing owns BSN',
   run("departmentForProgram('BSN')") === 'School of Nursing');
 ok('Business Management owns BSEntrep',
-  run("departmentForProgram('BSEntrep')") === 'School of Business Management');
+  run("departmentForProgram('BSEntrep')") === 'School of Business and Management');
 ok('Business Management owns BSHM',
-  run("departmentForProgram('BSHM')") === 'School of Business Management');
+  run("departmentForProgram('BSHM')") === 'School of Business and Management');
 ok('Business Management owns BSTM',
-  run("departmentForProgram('BSTM')") === 'School of Business Management');
+  run("departmentForProgram('BSTM')") === 'School of Business and Management');
 
 /* ── Legacy/full program values ─────────────────────────────────── */
 
@@ -73,16 +73,16 @@ ok('legacy BSTM full name resolves',
 
 ok('BSIT student in Unassigned moves to SCS',
   run("JSON.stringify(normalizeStudentOrg({department:'Unassigned',program:'BSIT'}))") ===
-    JSON.stringify({ department: 'School of Computer Studies', course: 'BSIT', yearLevel: 'Unassigned' }));
+    JSON.stringify({ school: 'School of Computing Studies', department: 'School of Computing Studies', course: 'BSIT', yearLevel: 'Unassigned' }));
 ok('BSN student cannot remain under Computer Studies',
   run("normalizeStudentOrg({department:'School of Computing Studies',program:'BSN'}).department") ===
     'School of Nursing');
 ok('legacy program stored under the wrong school is corrected',
   run("normalizeStudentOrg({department:'School of Nursing',program:'BSIT – Bachelor of Science in Information Technology'}).department") ===
-    'School of Computer Studies');
+    'School of Computing Studies');
 ok('BSEntrep is grouped under Business Management',
   run("normalizeStudentOrg({department:'Unassigned',program:'BSEntrep'}).department") ===
-    'School of Business Management');
+    'School of Business and Management');
 
 /* ── Grouped list ───────────────────────────────────────────────── */
 
@@ -98,13 +98,13 @@ const groupByName = Object.fromEntries(groups.map((g) => [g.department, g]));
 ok('no student remains in Unassigned after grouping', !groupByName.Unassigned);
 ok('three canonical schools are produced', groups.length === 3);
 ok('SCS contains only BSIT',
-  groupByName['School of Computer Studies'].courses.length === 1 &&
-  groupByName['School of Computer Studies'].courses[0].course === 'BSIT');
+  groupByName['School of Computing Studies'].courses.length === 1 &&
+  groupByName['School of Computing Studies'].courses[0].course === 'BSIT');
 ok('Nursing contains only BSN',
   groupByName['School of Nursing'].courses.length === 1 &&
   groupByName['School of Nursing'].courses[0].course === 'BSN');
 ok('Business Management contains three programs',
-  groupByName['School of Business Management'].courses.map((c) => c.course).join(',') ===
+  groupByName['School of Business and Management'].courses.map((c) => c.course).join(',') ===
     'BSEntrep,BSHM,BSTM');
 
 /* ── Backfill persists canonical values ─────────────────────────── */
@@ -115,7 +115,7 @@ localStorage.setItem('attendly_users', JSON.stringify([
 ]));
 run('backfillStudentOrg();');
 const backfilled = JSON.parse(localStorage.getItem('attendly_users'));
-ok('backfill writes the derived SCS school', backfilled[0].department === 'School of Computer Studies');
+ok('backfill writes the derived SCS school', backfilled[0].department === 'School of Computing Studies');
 ok('backfill writes the derived Nursing school', backfilled[1].department === 'School of Nursing');
 ok('backfill canonicalizes the program code', backfilled[0].program === 'BSIT' && backfilled[0].course === 'BSIT');
 

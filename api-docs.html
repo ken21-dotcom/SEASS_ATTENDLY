@@ -39,8 +39,8 @@
       { method: 'DELETE', path: '/events/:id',                    tag: 'Events',      summary: 'Delete an event', auth: 'staff' },
 
       { method: 'GET',    path: '/attendance',                    tag: 'Attendance',  summary: 'List attendance (students see only their own)', auth: true, query: ['event_id', 'student_id'] },
-      { method: 'GET',    path: '/reports/attendance',            tag: 'Reports',     summary: 'Attendance report for the report builder', auth: 'staff', query: ['eventId', 'department', 'program', 'yearLevel', 'semester'] },
-      { method: 'GET',    path: '/reports/sanctions',             tag: 'Reports',     summary: 'Sanction and attendance matrix', auth: 'staff', query: ['from', 'to', 'semester', 'department', 'program', 'eventId', 'eventIds[]'] },
+      { method: 'GET',    path: '/reports/attendance',            tag: 'Reports',     summary: 'Attendance report for the report builder', auth: 'staff', query: ['eventId', 'school', 'program', 'yearLevel', 'semester'] },
+      { method: 'GET',    path: '/reports/sanctions',             tag: 'Reports',     summary: 'Sanction and attendance matrix', auth: 'staff', query: ['from', 'to', 'semester', 'school', 'program', 'eventId', 'eventIds[]'] },
       { method: 'POST',   path: '/reports/sanctions/notify',      tag: 'Reports',     summary: 'Email sanctioned students', auth: 'admin' },
       { method: 'GET',    path: '/attendance-corrections',        tag: 'Corrections', summary: 'List correction requests', auth: true, query: ['student_id'] },
       { method: 'GET',    path: '/attendance-corrections/:id/proof', tag: 'Corrections', summary: 'Fetch a correction proof image', auth: true },
@@ -65,13 +65,12 @@
       },
       Register: {
         type: 'object',
-        required: ['firstName', 'lastName', 'studentIdNumber', 'email', 'password', 'department', 'program', 'yearLevel', 'block'],
+        required: ['firstName', 'lastName', 'studentIdNumber', 'email', 'password', 'school', 'program', 'yearLevel'],
         properties: {
           firstName: { type: 'string' }, lastName: { type: 'string' },
           studentIdNumber: { type: 'string', example: '2025-12345' },
           email: { type: 'string', format: 'email' }, password: { type: 'string', format: 'password' },
-          department: { type: 'string' }, program: { type: 'string' },
-          yearLevel: { type: 'string' }, block: { type: 'string' }
+          school: { type: 'string' }, program: { type: 'string' }, yearLevel: { type: 'string' }
         }
       },
       VerifyOtp: {
@@ -98,8 +97,7 @@
         type: 'object',
         properties: {
           name: { type: 'string' }, email: { type: 'string', format: 'email' },
-          department: { type: 'string' }, program: { type: 'string' },
-          yearLevel: { type: 'string' }, block: { type: 'string' }
+          school: { type: 'string' }, program: { type: 'string' }, yearLevel: { type: 'string' }
         }
       },
       Officer: {
@@ -118,7 +116,7 @@
           startTime: { type: 'string', example: '08:00' }, endTime: { type: 'string', example: '17:00' },
           venue: { type: 'string' }, eventType: { type: 'string', example: 'mandatory' },
           eventCategory: { type: 'string', nullable: true }, semester: { type: 'string' },
-          targetDepartment: { type: 'string', nullable: true },
+          targetSchool: { type: 'string', nullable: true },
           attendanceType: { type: 'string', enum: ['single', 'check-in-out'] },
           description: { type: 'string', nullable: true },
           checkoutOpenMinutes: { type: 'integer' }, checkoutCloseMinutes: { type: 'integer' }

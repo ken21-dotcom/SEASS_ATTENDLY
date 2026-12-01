@@ -737,7 +737,7 @@ function initGroupedStudentList(opts) {
       department: deptSel   ? deptSel.value  : '',
       course:     courseSel ? courseSel.value : '',
       yearLevel:  yearSel   ? yearSel.value  : '',
-      block:      blockSel  ? blockSel.value : '',
+      
       fingerprintEnrollment: enrollmentSel ? enrollmentSel.value : '',
       query:      searchEl  ? searchEl.value : '',
     };

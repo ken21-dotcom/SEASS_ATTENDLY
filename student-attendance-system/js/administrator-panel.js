@@ -384,12 +384,12 @@ function initAdminManageStudents() {
   initGroupedStudentList({
     tbodyId: 'studentTableBody',
     countId: 'studentCount',
-    departmentFilterId: 'filterDepartment',
+    departmentFilterId: 'filterSchool',
     courseFilterId: 'filterCourse',
     yearFilterId: 'filterYear',
     fingerprintEnrollmentFilterId: 'filterFingerprintEnrollment',
     searchId: 'studentSearch',
-    colspan: 7,
+    colspan: 6,
     filter: function (student) {
       return normalizedAccountStatus(student.status) !== 'pending';
     },
@@ -401,7 +401,7 @@ function initAdminManageStudents() {
         '<td>' + escapeHtml(student.studentIdNumber || '—') + '</td>' +
         '<td>' + escapeHtml(student.email) + '</td>' +
         '<td>' + yearBadge(student) + '</td>' +
-        '<td>' + escapeHtml(student.block || '—') + '</td>' +
+        
         '<td>' + accountStatusBadge(status) +
           '<div class="small mt-1 ' + (fingerprintsComplete ? 'text-success' : 'text-warning fw-semibold') + '">' +
             '<i class="bi bi-fingerprint"></i> ' +
@@ -532,7 +532,7 @@ function editStudent(id) {
   document.getElementById('editStudentEmail').value = student.email;
   // Org selects (department → course cascade) for the current student.
   var org = normalizeStudentOrg(student);
-  initOrgModalSelects('editStudentDepartment', 'editStudentCourse', 'editStudentYear', {
+  initOrgModalSelects('editStudentSchool', 'editStudentCourse', 'editStudentYear', {
     department: org.department,
     course: org.course,
     yearLevel: org.yearLevel,
@@ -549,7 +549,7 @@ async function confirmEditStudent() {
   var users = getUsers();
   var idx = users.findIndex(function (u) { return sameId(u.id, id); });
   if (idx === -1) return;
-  var department = (document.getElementById('editStudentDepartment') || {}).value || '';
+  var department = (document.getElementById('editStudentSchool') || {}).value || '';
   var program = (document.getElementById('editStudentCourse') || {}).value || '';
   var yearLevel = (document.getElementById('editStudentYear') || {}).value || '';
   var org = normalizeStudentOrg({ department: department, program: program });

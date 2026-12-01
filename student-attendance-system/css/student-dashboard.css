@@ -1691,8 +1691,6 @@ flex: 1;
   .dashboard-event-item { gap: 10px; }
 
   .attendance-chart { justify-content: center; gap: 20px; }
-
-  .weather-details { justify-content: space-between; }
 }
 
 @media (max-width: 700px) {

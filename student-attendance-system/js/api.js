@@ -777,6 +777,7 @@ var api = {
     var f = filters || {};
     var params = [];
     if (f.eventId) params.push('eventId=' + encodeURIComponent(f.eventId));
+    if (f.school) params.push('school=' + encodeURIComponent(f.school));
     if (f.department) params.push('department=' + encodeURIComponent(f.department));
     if (f.program) params.push('program=' + encodeURIComponent(f.program));
     if (f.yearLevel) params.push('yearLevel=' + encodeURIComponent(f.yearLevel));

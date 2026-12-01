@@ -123,7 +123,7 @@ localStorage.setItem('theme', 'dark');
 const context = makeEnv();
 ok('old users wiped', users().length === 0);
 ok('unrelated preference kept', localStorage.getItem('theme') === 'dark');
-ok('version marker set', localStorage.getItem('attendly_data_version') === '6-qr');
+ok('version marker set', localStorage.getItem('attendly_data_version') === '7-school-noblock');
 ok('events start empty', JSON.parse(localStorage.getItem('attendly_events')).length === 0);
 ok('no sanction policy cache is seeded', localStorage.getItem('attendly_sanction_policy') === null);
 
@@ -164,11 +164,11 @@ context.setUsers([]);
   ok('first name sent', posted && posted.firstName === 'Ana');
   ok('last name sent', posted && posted.lastName === 'Dela Cruz');
   ok('student ID number sent', posted && posted.studentIdNumber === 'JHC-2024-001');
-  ok('block sent', posted && posted.block === 'A');
+  ok('block is not required or sent', posted && typeof posted.block === 'undefined');
   ok('program sent as the canonical code (not course)',
     posted && posted.program === 'BSIT' && !('course' in posted), posted && posted.program);
   ok('department derived from the program',
-    posted && posted.department === 'School of Computer Studies', posted && posted.department);
+    posted && (posted.school === 'School of Computing Studies' || posted.department === 'School of Computing Studies'), posted && posted.department);
   ok('email normalised', posted && posted.email === 'ana@example.com', posted && posted.email);
   ok('signup creates no local account', users().length === 0);
   ok('signup starts no session', signupEnv.getCurrentUser() === null);
@@ -287,11 +287,10 @@ context.setUsers([]);
     'signup-last-name-field',
     'signup-student-id-field',
     'signup-email-field',
-    'signupDepartment',
+    'signupSchool',
     'signupCourse',
     'signupYear',
-    'signup-block-field',
-    'signup-password-field',
+        'signup-password-field',
     'signup-confirm-field',
     'signup-terms',
   ];

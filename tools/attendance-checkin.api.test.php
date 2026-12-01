@@ -36,7 +36,7 @@ $db = get_db();
 // pieces idempotent here rather than failing every request that lists users.
 $fingerprintColumns = $db->query("SHOW COLUMNS FROM students LIKE 'fingerprint_template'")->fetchAll();
 if (!$fingerprintColumns) {
-    $db->exec('ALTER TABLE students ADD COLUMN fingerprint_template LONGTEXT NULL AFTER block');
+    $db->exec('ALTER TABLE students ADD COLUMN fingerprint_template LONGTEXT NULL AFTER year_level');
 }
 $flagColumns = $db->query("SHOW COLUMNS FROM students LIKE 'fingerprint_enrolled'")->fetchAll();
 if (!$flagColumns) {
@@ -330,7 +330,7 @@ function create_event(PDO $db, int $createdBy, string $name, DateTimeImmutable $
     // Ensure the attendance_type column exists (migration 038).
     $columns = $db->query("SHOW COLUMNS FROM events LIKE 'attendance_type'")->fetchAll();
     if (!$columns) {
-        $db->exec("ALTER TABLE events ADD COLUMN attendance_type ENUM('single','in_out','four_point') NOT NULL DEFAULT 'single' AFTER target_department");
+        $db->exec("ALTER TABLE events ADD COLUMN attendance_type ENUM('single','in_out','four_point') NOT NULL DEFAULT 'single' AFTER target_school");
     }
     // Ensure scan_number exists on attendance_records (migration 038).
     $scanCols = $db->query("SHOW COLUMNS FROM attendance_records LIKE 'scan_number'")->fetchAll();
@@ -540,8 +540,8 @@ try {
         'studentIdNumber' => '2026-' . str_pad((string) mt_rand(10000, 99999), 5, '0', STR_PAD_LEFT),
         'email' => 'alpha.' . $suffix . '@example.test',
         'password' => $password,
-        'department' => 'Computer Studies', 'program' => 'BSIT',
-        'yearLevel' => '1', 'block' => 'A',
+        'school' => 'School of Computing Studies', 'department' => 'School of Computing Studies', 'program' => 'BSIT',
+        'yearLevel' => '1',
     ]);
     same(200, $regA['status']);
     $studentAId = (int) response_data($regA)['id'];
@@ -552,8 +552,8 @@ try {
         'studentIdNumber' => '2026-' . str_pad((string) mt_rand(10000, 99999), 5, '0', STR_PAD_LEFT),
         'email' => 'beta.' . $suffix . '@example.test',
         'password' => $password,
-        'department' => 'Computer Studies', 'program' => 'BSIT',
-        'yearLevel' => '2', 'block' => 'B',
+        'school' => 'School of Computing Studies', 'department' => 'School of Computing Studies', 'program' => 'BSIT',
+        'yearLevel' => '2',
     ]);
     same(200, $regB['status']);
     $studentBId = (int) response_data($regB)['id'];
@@ -633,6 +633,24 @@ try {
         $reset = http_client('DELETE', '/users/' . $studentBId . '/fingerprint', null, $officer['jar']);
         same(403, $reset['status']);
         response_error($reset, 'forbidden');
+    });
+
+    // The kiosk hydrates its roster with ?status=active. A status filter only
+    // shrinks what a viewer already sees, so officers may use it; role filters
+    // stay administrator-only.
+    test('an SSC officer can narrow users by status but not by role', function () use ($officer): void {
+        $active = http_client('GET', '/users?status=active', null, $officer['jar']);
+        same(200, $active['status']);
+        $rows = response_data($active);
+        assert_true($rows !== [], 'expected the officer to receive active students');
+        foreach ($rows as $row) {
+            same('student', $row['role'] ?? null);
+            same('active', $row['status'] ?? null);
+        }
+
+        $byRole = http_client('GET', '/users?role=student', null, $officer['jar']);
+        same(403, $byRole['status']);
+        response_error($byRole, 'forbidden');
     });
 
     test('9 of 10 fingers remains incomplete in the backend status', function () use ($db, $admin, $studentAId, $fingerKeys, $imageA): void {

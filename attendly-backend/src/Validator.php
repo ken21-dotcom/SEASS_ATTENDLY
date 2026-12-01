@@ -165,27 +165,6 @@ final class Validator
         return $studentId;
     }
 
-    /**
-     * Validate a student block/cohort label such as "A", "1-A", or "BSIT 2B".
-     */
-    public static function block(mixed $value, string $field = 'block'): string
-    {
-        $block = self::stringValue($value, $field);
-
-        if (!mb_check_encoding($block, 'UTF-8')) {
-            self::invalid($field, 'must be valid UTF-8.');
-        }
-
-        if (mb_strlen($block, 'UTF-8') > 30) {
-            self::invalid($field, 'must be 30 characters or fewer.');
-        }
-
-        if (preg_match('/^[\p{L}\p{N}][\p{L}\p{N} .\-\/]*\z/u', $block) !== 1) {
-            self::invalid($field, 'may contain only letters, numbers, spaces, hyphens, periods, and slashes.');
-        }
-
-        return $block;
-    }
 
     public static function password(mixed $value, string $field = 'password'): string
     {

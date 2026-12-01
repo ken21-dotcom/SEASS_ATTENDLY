@@ -263,8 +263,14 @@ async function main() {
     });
     page.on('requestfailed', request => {
       const url = request.url();
+      const errorText = request.failure()?.errorText || 'request failed';
+      // A request cancelled because the page navigated away is not a failure.
+      // The pages refresh collections in the background (announcements,
+      // sanctions) and this suite moves on before those answers arrive, which
+      // made this check fail at random depending on machine load.
+      if (errorText === 'net::ERR_ABORTED') return;
       if (url.startsWith(base) || url.startsWith(apiBase)) {
-        failedResponses.push(`${request.failure()?.errorText || 'request failed'} ${url}`);
+        failedResponses.push(`${errorText} ${url}`);
       }
     });
     await context.addInitScript(url => {

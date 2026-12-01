@@ -287,7 +287,7 @@ async function initProfilePage(user) {
   setProfileText('profileYearLevelValue', profileUser.yearLevel
     ? (typeof getStudentYearLabel === 'function' ? getStudentYearLabel(profileUser.yearLevel) : profileUser.yearLevel)
     : '');
-  setProfileText('profileBlockValue', profileUser.block);
+  // Block removed
 
   if (email) email.value = savedEmail;
   if (contact) contact.value = savedContact;
@@ -566,149 +566,10 @@ function loadStudentDashboard(user) {
 
   renderMiniCalendar(dashboardCalendarDate, events);
   renderDashboardEvents(events);
-  loadWeather();
+
 
 }
-
-var weatherRefreshTimer = null;
-
-/**
- * WMO Weather interpretation codes → description + Bootstrap icon.
- * Reference: https://open-meteo.com/en/docs#weathervariables
- */
-var WMO_CODES = {
-  0:  { desc: 'Clear sky',          icon: 'bi-sun' },
-  1:  { desc: 'Mainly clear',       icon: 'bi-sun' },
-  2:  { desc: 'Partly cloudy',      icon: 'bi-cloud-sun' },
-  3:  { desc: 'Overcast',           icon: 'bi-cloud' },
-  45: { desc: 'Fog',                icon: 'bi-cloud-fog' },
-  48: { desc: 'Depositing rime fog',icon: 'bi-cloud-fog' },
-  51: { desc: 'Light drizzle',      icon: 'bi-cloud-drizzle' },
-  53: { desc: 'Moderate drizzle',   icon: 'bi-cloud-drizzle' },
-  55: { desc: 'Dense drizzle',      icon: 'bi-cloud-drizzle' },
-  56: { desc: 'Freezing drizzle',   icon: 'bi-cloud-drizzle' },
-  57: { desc: 'Dense freezing drizzle', icon: 'bi-cloud-drizzle' },
-  61: { desc: 'Slight rain',        icon: 'bi-cloud-rain' },
-  63: { desc: 'Moderate rain',      icon: 'bi-cloud-rain' },
-  65: { desc: 'Heavy rain',         icon: 'bi-cloud-rain-heavy' },
-  66: { desc: 'Freezing rain',      icon: 'bi-cloud-rain' },
-  67: { desc: 'Heavy freezing rain',icon: 'bi-cloud-rain-heavy' },
-  71: { desc: 'Slight snow',        icon: 'bi-snow' },
-  73: { desc: 'Moderate snow',      icon: 'bi-snow' },
-  75: { desc: 'Heavy snow',         icon: 'bi-snow' },
-  77: { desc: 'Snow grains',        icon: 'bi-snow' },
-  80: { desc: 'Rain showers',       icon: 'bi-cloud-rain' },
-  81: { desc: 'Moderate rain showers', icon: 'bi-cloud-rain-heavy' },
-  82: { desc: 'Violent rain showers',  icon: 'bi-cloud-rain-heavy' },
-  85: { desc: 'Snow showers',       icon: 'bi-snow' },
-  86: { desc: 'Heavy snow showers', icon: 'bi-snow' },
-  95: { desc: 'Thunderstorm',       icon: 'bi-cloud-lightning' },
-  96: { desc: 'Thunderstorm with hail', icon: 'bi-cloud-lightning' },
-  99: { desc: 'Thunderstorm with heavy hail', icon: 'bi-cloud-lightning' },
-};
-
-function wmoLookup(code) {
-  return WMO_CODES[code] || { desc: 'Unknown', icon: 'bi-question-circle' };
-}
-
-/**
- * Pick the hourly value whose timestamp (Asia/Manila, ISO) matches the API's
- * current forecast time, so the correct hour is used regardless of the
- * viewer's device clock/timezone. Falls back to the nearest future hour.
- */
-function pickHourlyValue(times, values, currentTime) {
-  if (!times || !values || !times.length) return null;
-  var target = (currentTime || '').slice(0, 13);
-  if (!target) return values[0];
-  for (var i = 0; i < times.length; i++) {
-    if (times[i].slice(0, 13) >= target) return values[i];
-  }
-  return values[values.length - 1];
-}
-
-function loadWeather() {
-  // Clear any existing auto-refresh timer to avoid stacking
-  if (weatherRefreshTimer) { clearInterval(weatherRefreshTimer); weatherRefreshTimer = null; }
-
-  // JHCSC Balangasan, Pagadian City
-  var LAT  = 7.8265;
-  var LON  = 123.4198;
-  var API  = 'https://api.open-meteo.com/v1/forecast'
-           + '?latitude=' + LAT
-           + '&longitude=' + LON
-           + '&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code'
-           + '&hourly=precipitation_probability'
-           + '&timezone=Asia/Manila'
-           + '&forecast_days=1';
-
-  var tempEl      = document.getElementById('weatherTemp');
-  var condEl      = document.getElementById('weatherCondition');
-  var feelsEl     = document.getElementById('weatherFeelsLike');
-  var humEl       = document.getElementById('weatherHumidity');
-  var rainEl      = document.getElementById('weatherRain');
-  var iconWrap    = document.getElementById('weatherIcon');
-  var updatedEl   = document.getElementById('weatherUpdated');
-
-  function showUnavailable() {
-    if (tempEl) tempEl.textContent  = '--°';
-    if (condEl) condEl.textContent  = 'Weather data unavailable';
-    if (feelsEl) feelsEl.textContent = '';
-    if (humEl) humEl.textContent   = '--%';
-    if (rainEl) rainEl.textContent  = '--%';
-    if (iconWrap) iconWrap.innerHTML  = '<i class="bi bi-cloud-slash"></i>';
-    if (updatedEl) updatedEl.textContent = '';
-  }
-
-  var attempts = 0;
-  var maxAttempts = 3;
-
-  function callApi() {
-    attempts++;
-
-    // Manual timeout so older browsers without AbortSignal.timeout still work
-    var controller = new AbortController();
-    var timeoutId  = setTimeout(function () { controller.abort(); }, 10000);
-
-    fetch(API, { signal: controller.signal })
-      .then(function (res) {
-        clearTimeout(timeoutId);
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        return res.json();
-      })
-      .then(function (data) {
-        var cur     = data.current;
-        var rainProb = data.hourly && data.hourly.precipitation_probability
-          ? pickHourlyValue(data.hourly.time, data.hourly.precipitation_probability, cur.time)
-          : null;
-
-        var info = wmoLookup(cur.weather_code);
-
-        if (tempEl) tempEl.textContent    = Math.round(cur.temperature_2m) + '°';
-        if (condEl) condEl.textContent    = info.desc;
-        if (feelsEl) feelsEl.textContent   = 'Feels like ' + Math.round(cur.apparent_temperature) + '°';
-        if (humEl) humEl.textContent     = cur.relative_humidity_2m + '%';
-        if (rainEl) rainEl.textContent    = rainProb !== null ? rainProb + '%' : '—';
-        if (iconWrap) iconWrap.innerHTML    = '<i class="bi ' + info.icon + '"></i>';
-
-        var now = new Date();
-        if (updatedEl) updatedEl.textContent = 'Updated '
-          + now.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-
-        // Auto-refresh every 15 minutes
-        weatherRefreshTimer = setInterval(loadWeather, 15 * 60 * 1000);
-      })
-      .catch(function () {
-        clearTimeout(timeoutId);
-        if (attempts < maxAttempts) {
-          setTimeout(callApi, 1000 * attempts);
-          return;
-        }
-        showUnavailable();
-      });
-  }
-
-  callApi();
-}
+
 
 function announcementItemHTML(announcement) {
   return `

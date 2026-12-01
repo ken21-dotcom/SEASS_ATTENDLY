@@ -66,13 +66,13 @@
         <fieldset class="auth-form-section">
           <legend>Academic details</legend>
         <div class="mb-3 auth-field-group">
-          <label for="signupDepartment" class="form-label auth-label-uppercase">DEPARTMENT</label>
+          <label for="signupSchool" class="form-label auth-label-uppercase">SCHOOL</label>
           <div class="input-group">
             <span class="input-group-text"><i class="bi bi-buildings"></i></span>
-            <select class="form-control auth-select" id="signupDepartment" name="department" required></select>
+            <select class="form-control auth-select" id="signupSchool" name="school" required></select>
             <span class="input-group-text auth-select-caret" aria-hidden="true"><i class="bi bi-chevron-down"></i></span>
           </div>
-          <div class="invalid-feedback" id="signupDepartment-error">Please select your department.</div>
+          <div class="invalid-feedback" id="signupSchool-error">Please select your school.</div>
         </div>
         <div class="auth-form-row mb-3 auth-field-group">
           <div>
@@ -94,23 +94,13 @@
             <div class="invalid-feedback" id="signupYear-error">Please select your year level.</div>
           </div>
         </div>
-        <div class="auth-form-row mb-3 auth-field-group">
-          <div>
-            <label for="signup-student-id-field" class="form-label auth-label-uppercase">STUDENT ID NUMBER</label>
-            <div class="input-group">
-              <span class="input-group-text"><i class="bi bi-person-vcard"></i></span>
-              <input type="text" class="form-control" id="signup-student-id-field" name="studentIdNumber" autocomplete="off" placeholder="e.g. 2024-00123" maxlength="30" required>
-            </div>
-            <div class="invalid-feedback" id="signup-student-id-error">Student ID number is required.</div>
+        <div class="mb-3 auth-field-group">
+          <label for="signup-student-id-field" class="form-label auth-label-uppercase">STUDENT ID NUMBER</label>
+          <div class="input-group">
+            <span class="input-group-text"><i class="bi bi-person-vcard"></i></span>
+            <input type="text" class="form-control" id="signup-student-id-field" name="studentIdNumber" autocomplete="off" placeholder="e.g. 2024-00123" maxlength="30" required>
           </div>
-          <div>
-            <label for="signup-block-field" class="form-label auth-label-uppercase">BLOCK</label>
-            <div class="input-group">
-              <span class="input-group-text"><i class="bi bi-people"></i></span>
-              <input type="text" class="form-control" id="signup-block-field" name="block" autocomplete="off" placeholder="e.g. A" maxlength="30" required>
-            </div>
-            <div class="invalid-feedback" id="signup-block-error">Block is required.</div>
-          </div>
+          <div class="invalid-feedback" id="signup-student-id-error">Student ID number is required.</div>
         </div>
         </fieldset>
         <fieldset class="auth-form-section">

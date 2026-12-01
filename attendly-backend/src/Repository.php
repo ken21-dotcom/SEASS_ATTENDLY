@@ -226,8 +226,7 @@ final class Repository
             $stmt = $this->db->prepare(
                 'SELECT u.id, u.public_id, u.role, u.email, u.display_name, u.status,
                         u.must_change_password,
-                        s.student_id_number, s.first_name, s.last_name, s.department,
-                        s.program, s.year_level, s.block,
+                        s.student_id_number, s.first_name, s.last_name, s.school, s.program, s.year_level,
                         s.fingerprint_template,
                         s.approved_by, s.approved_at
                  FROM users u
@@ -258,8 +257,7 @@ final class Repository
 
         $sql = 'SELECT u.id, u.public_id, u.role, u.email, u.display_name, u.status,
                        u.must_change_password,
-                       s.student_id_number, s.first_name, s.last_name, s.department,
-                       s.program, s.year_level, s.block,
+                       s.student_id_number, s.first_name, s.last_name, s.school, s.program, s.year_level,
                        s.fingerprint_template,
                        s.approved_by, s.approved_at,
                        o.position, o.status AS officer_status
@@ -295,19 +293,18 @@ final class Repository
         $password        = Validator::password($input['password'] ?? null);
         $programInput    = trim((string) ($input['program'] ?? ''));
         $program         = ProgramCatalog::normalizeProgram($programInput) ?? $programInput;
-        // The school is derived from the program; a submitted department
-        // can never place a BSN student under Computer Studies.
-        $department      = ProgramCatalog::departmentForProgram($program)
-            ?? ProgramCatalog::normalizeDepartment(trim((string) ($input['department'] ?? '')))
+        $schoolInput     = trim((string) ($input['school'] ?? $input['department'] ?? ''));
+        $school          = ProgramCatalog::schoolForProgram($program)
+            ?? ProgramCatalog::normalizeSchool($schoolInput)
             ?? 'Unassigned';
-        $yearLevel       = trim((string) $input['yearLevel']);
-        $block           = Validator::block($input['block'] ?? null);
+        $department      = $school;
+        $yearLevel       = trim((string) ($input['yearLevel'] ?? ''));
 
         $this->assertMaxLength($studentIdNumber, 30, 'studentIdNumber');
         $this->assertMaxLength($firstName, 100, 'firstName');
         $this->assertMaxLength($lastName, 100, 'lastName');
         $this->assertMaxLength($email, 190, 'email');
-        $this->assertMaxLength($department, 100, 'department');
+        $this->assertMaxLength($school, 100, 'school');
         $this->assertMaxLength($program, 100, 'program');
         $this->assertMaxLength($yearLevel, 20, 'yearLevel');
 
@@ -388,18 +385,16 @@ final class Repository
                 $this->db->prepare(
                     'UPDATE students SET
                         student_id_number = :idnum, first_name = :first, last_name = :last,
-                        department = :department, program = :program, year_level = :year,
-                        block = :block
+                        school = :school, program = :program, year_level = :year
                       WHERE user_id = :uid'
                 )->execute([
                     'uid' => $userId,
                     'idnum' => $studentIdNumber,
                     'first' => $firstName,
                     'last' => $lastName,
-                    'department' => $department,
+                    'school' => $school,
                     'program' => $program,
                     'year' => $yearLevel,
-                    'block' => $block,
                 ]);
 
                 $publicIdStmt = $this->db->prepare('SELECT public_id FROM users WHERE id = :id');
@@ -431,21 +426,20 @@ final class Repository
 
                 $profile = $this->db->prepare(
                     'INSERT INTO students
-                        (user_id, student_id_number, first_name, last_name, department,
-                         program, year_level, block)
+                        (user_id, student_id_number, first_name, last_name, school,
+                         program, year_level)
                      VALUES
-                        (:uid, :idnum, :first, :last, :department,
-                         :program, :year, :block)'
+                        (:uid, :idnum, :first, :last, :school,
+                         :program, :year)'
                 );
                 $profile->execute([
                     'uid' => $userId,
                     'idnum' => $studentIdNumber,
                     'first' => $firstName,
                     'last' => $lastName,
-                    'department' => $department,
+                    'school' => $school,
                     'program' => $program,
                     'year' => $yearLevel,
-                    'block' => $block,
                 ]);
             }
 
@@ -571,8 +565,7 @@ final class Repository
         $stmt = $this->db->prepare(
             'SELECT u.id, u.public_id, u.role, u.email, u.contact_number, u.last_password_change,
                     u.status, u.must_change_password,
-                    s.student_id_number, s.first_name, s.last_name, s.department,
-                    s.program, s.year_level, s.block,
+                    s.student_id_number, s.first_name, s.last_name, s.school, s.program, s.year_level,
                     s.fingerprint_template,
                     s.approved_by, s.approved_at,
                     o.position, o.status AS officer_status
@@ -919,11 +912,13 @@ final class Repository
     {
         $name = Validator::name($input['name'] ?? null, 'name');
         $email = Validator::email($input['email'] ?? null, 'email');
-        $department = ProgramCatalog::normalizeDepartment(trim((string) ($input['department'] ?? '')))
-            ?? trim((string) ($input['department'] ?? ''));
+        $schoolInput = trim((string) ($input['school'] ?? $input['department'] ?? ''));
         $programInput = trim((string) ($input['program'] ?? ''));
         $program = ProgramCatalog::normalizeProgram($programInput) ?? $programInput;
-        $department = ProgramCatalog::departmentForProgram($program) ?? $department;
+        $school = ProgramCatalog::schoolForProgram($program)
+            ?? ProgramCatalog::normalizeSchool($schoolInput)
+            ?? $schoolInput;
+        $department = $school;
         $yearLevel = trim((string) ($input['yearLevel'] ?? ''));
         foreach (['department' => $department, 'program' => $program, 'yearLevel' => $yearLevel] as $field => $value) {
             if ($value === '') Response::fail('invalid_field', "Field \"$field\" is required.", 422);
@@ -948,12 +943,12 @@ final class Repository
             $user->execute(['email' => $email, 'name' => $name, 'id' => $userId]);
             $student = $this->db->prepare(
                 'UPDATE students SET first_name = :first_name, last_name = :last_name,
-                    department = :department, program = :program, year_level = :year_level
+                    school = :school, program = :program, year_level = :year_level
                  WHERE user_id = :id'
             );
             $student->execute([
                 'first_name' => $firstName, 'last_name' => $lastName,
-                'department' => $department, 'program' => $program,
+                'school' => $school, 'program' => $program,
                 'year_level' => $yearLevel, 'id' => $userId,
             ]);
             $this->db->commit();
@@ -1658,21 +1653,20 @@ final class Repository
     {
         $sql = 'SELECT id, public_id, name, description, event_date, start_time, end_time,
                        checkout_open_minutes, checkout_close_minutes,
-                       venue, event_type, event_category, semester, target_department,
+                       venue, event_type, event_category, semester, target_school,
                        attendance_type, status
                 FROM events';
         $params = [];
 
         if (($viewer['role'] ?? '') === 'student') {
             $departmentStmt = $this->db->prepare(
-                'SELECT department FROM students WHERE user_id = :user_id LIMIT 1'
+                'SELECT school FROM students WHERE user_id = :user_id LIMIT 1'
             );
             $departmentStmt->execute(['user_id' => $viewer['id']]);
             $student = $departmentStmt->fetch();
-            $department = $student ? (string) ($student['department'] ?? '') : '';
-
-            $sql .= ' WHERE target_department IS NULL OR target_department = :department';
-            $params['department'] = $department;
+            $school = $student ? (string) ($student['school'] ?? '') : '';
+            $sql .= ' WHERE target_school IS NULL OR target_school = :school';
+            $params['school'] = $school;
         }
         $sql .= ' ORDER BY event_date, start_time';
 
@@ -1739,11 +1733,12 @@ final class Repository
         $semester = in_array($semesterInput, ['1st Semester', '2nd Semester', 'Summer', 'N/A'], true)
             ? $semesterInput
             : 'N/A';
-        $targetDepartment = trim((string) ($input['targetDepartment'] ?? ''));
-        $targetDepartment = $targetDepartment === '' ? null : $targetDepartment;
-        if ($targetDepartment !== null && mb_strlen($targetDepartment) > 100) {
-            Response::fail('invalid_field', 'Target department is too long.', 422);
+        $targetSchool = trim((string) ($input['targetSchool'] ?? $input['targetDepartment'] ?? ''));
+        $targetSchool = $targetSchool === '' ? null : $targetSchool;
+        if ($targetSchool !== null && mb_strlen($targetSchool) > 100) {
+            Response::fail('invalid_field', 'Target school is too long.', 422);
         }
+        $targetDepartment = $targetSchool;
 
         $attendanceType = $this->validateAttendanceType(
             $input['attendanceType'] ?? 'single',
@@ -1769,7 +1764,7 @@ final class Repository
                 'INSERT INTO events
                     (public_id, name, description, event_date, start_time, end_time,
                      checkout_open_minutes, checkout_close_minutes,
-                     venue, event_type, event_category, semester, target_department, attendance_type, status, created_by)
+                     venue, event_type, event_category, semester, target_school, attendance_type, status, created_by)
                  VALUES
                     (:public_id, :name, :description, :date, :start, :end,
                      :checkout_open, :checkout_close,
@@ -1791,7 +1786,7 @@ final class Repository
                         'type'           => $type,
                         'category'       => $category,
                         'semester'       => $semester,
-                        'target_department' => $targetDepartment,
+                        'target_school' => $targetSchool,
                         'attendance_type' => $attendanceType,
                         'created_by'     => $actor['id'],
                     ]);
@@ -1804,7 +1799,7 @@ final class Repository
             $row = $this->db->prepare(
                 'SELECT id, public_id, name, description, event_date, start_time, end_time,
                         checkout_open_minutes, checkout_close_minutes,
-                        venue, event_type, event_category, semester, target_department, attendance_type, status
+                        venue, event_type, event_category, semester, target_school, attendance_type, status
                  FROM events WHERE id = :id'
             );
             $row->execute(['id' => $id]);
@@ -1858,9 +1853,12 @@ final class Repository
                 ? $input['eventCategory']
                 : $existing['event_category'],
             'semester' => array_key_exists('semester', $input) ? $input['semester'] : $existing['semester'],
-            'targetDepartment' => array_key_exists('targetDepartment', $input)
-                ? $input['targetDepartment']
-                : $existing['target_department'],
+            'targetSchool' => array_key_exists('targetSchool', $input)
+                ? $input['targetSchool']
+                : (array_key_exists('targetDepartment', $input) ? $input['targetDepartment'] : ($existing['target_school'] ?? $existing['target_department'] ?? null)),
+            'targetDepartment' => array_key_exists('targetSchool', $input)
+                ? $input['targetSchool']
+                : (array_key_exists('targetDepartment', $input) ? $input['targetDepartment'] : ($existing['target_school'] ?? $existing['target_department'] ?? null)),
             'attendanceType' => array_key_exists('attendanceType', $input)
                 ? $input['attendanceType']
                 : ($existing['attendance_type'] ?? 'single'),
@@ -1872,18 +1870,19 @@ final class Repository
         $semester = in_array((string) $merged['semester'], ['1st Semester', '2nd Semester', 'Summer', 'N/A'], true)
             ? (string) $merged['semester']
             : 'N/A';
-        $targetDepartment = trim((string) ($merged['targetDepartment'] ?? ''));
-        $targetDepartment = $targetDepartment === '' ? null : $targetDepartment;
-        if ($targetDepartment !== null && mb_strlen($targetDepartment) > 100) {
-            Response::fail('invalid_field', 'Target department is too long.', 400);
+        $targetSchool = trim((string) ($merged['targetSchool'] ?? $merged['targetDepartment'] ?? ''));
+        $targetSchool = $targetSchool === '' ? null : $targetSchool;
+        if ($targetSchool !== null && mb_strlen($targetSchool) > 100) {
+            Response::fail('invalid_field', 'Target school is too long.', 400);
         }
+        $targetDepartment = $targetSchool;
 
         $stmt = $this->db->prepare(
             'UPDATE events
              SET name = :name, description = :description, event_date = :date,
                  start_time = :start, end_time = :end, venue = :venue,
                  event_type = :type, event_category = :category,
-                 semester = :semester, target_department = :target_department,
+                 semester = :semester, target_school = :target_school,
                  attendance_type = :attendance_type
              WHERE id = :id'
         );
@@ -1897,7 +1896,7 @@ final class Repository
             'type' => $type,
             'category' => $category,
             'semester' => $semester,
-            'target_department' => $targetDepartment,
+            'target_school' => $targetSchool,
             'attendance_type' => $merged['attendanceType'] ?? 'single',
             'id' => $eventId,
         ]);
@@ -1905,9 +1904,9 @@ final class Repository
         // Announcements are a snapshot of the event details. Refresh the text
         // so the dashboard never shows a stale venue or time; when the target
         // department changes the audience changes too, so re-announce.
-        $previousTarget = trim((string) ($existing['target_department'] ?? '')) === ''
+        $previousTarget = trim((string) ($existing['target_school'] ?? $existing['target_department'] ?? '')) === ''
             ? null
-            : (string) $existing['target_department'];
+            : (string) ($existing['target_school'] ?? $existing['target_department']);
         if ($targetDepartment !== $previousTarget) {
             $this->clearEventAnnouncements($eventId);
             $this->announceEvent(
@@ -1931,7 +1930,7 @@ final class Repository
         $row = $this->db->prepare(
             'SELECT id, public_id, name, description, event_date, start_time, end_time,
                     checkout_open_minutes, checkout_close_minutes,
-                    venue, event_type, event_category, semester, target_department,
+                    venue, event_type, event_category, semester, target_school,
                     attendance_type, status
              FROM events WHERE id = :id'
         );
@@ -2116,7 +2115,7 @@ final class Repository
         // Resolve the same canonical department the sanction matrix uses, so
         // absence rows cannot include another department's events.
         $studentStmt = $this->db->prepare(
-            'SELECT department, program FROM students WHERE user_id = :id LIMIT 1'
+            'SELECT school, program FROM students WHERE user_id = :id LIMIT 1'
         );
         $studentStmt->execute(['id' => $studentId]);
         $studentRow = $studentStmt->fetch();
@@ -2126,8 +2125,8 @@ final class Repository
             $studentDepartment = ($studentProgram !== null && trim((string) $studentProgram) !== ''
                     ? ProgramCatalog::departmentForProgram((string) $studentProgram)
                     : null)
-                ?? ProgramCatalog::normalizeDepartment((string) ($studentRow['department'] ?? ''))
-                ?? trim((string) ($studentRow['department'] ?? ''));
+                ?? ProgramCatalog::normalizeDepartment((string) ($studentRow["school"] ?? $studentRow["department"] ?? ""))
+                ?? trim((string) ($studentRow["school"] ?? $studentRow["department"] ?? ""));
         }
 
         // An event whose end_time is not after start_time ends on the next day.
@@ -2196,8 +2195,8 @@ final class Repository
             WHERE e.status <> 'cancelled'
               AND e.event_type = 'mandatory'
               AND (
-                  e.target_department IS NULL
-                  OR LOWER(TRIM(e.target_department)) = LOWER(:student_department)
+                  e.target_school IS NULL
+                  OR LOWER(TRIM(e.target_school)) = LOWER(:student_department)
               )
               AND NOT EXISTS (
                   SELECT 1 FROM attendance_records a2
@@ -2271,8 +2270,7 @@ final class Repository
     {
         $sql = 'SELECT a.id, a.event_id, a.student_id, a.check_in_time, a.check_out_time,
                        a.verification_method, a.scan_number,
-                       s.student_id_number, s.first_name, s.last_name,
-                       s.department, s.program, s.year_level, s.block, e.event_date,
+                       s.student_id_number, s.first_name, s.last_name, s.school, s.program, s.year_level, e.event_date,
                        e.start_time, e.end_time, e.event_category, e.semester,
                        e.name AS event_name,
                        u.public_id AS student_public_id, e.public_id AS event_public_id
@@ -2287,9 +2285,10 @@ final class Repository
             $sql .= ' AND a.event_id = :event_id';
             $params['event_id'] = $filters['eventId'];
         }
-        if ($filters['department'] !== null && trim($filters['department']) !== '') {
-            $sql .= ' AND s.department = :department';
-            $params['department'] = trim($filters['department']);
+        $schoolFilter = $filters['school'] ?? $filters['department'] ?? null;
+        if ($schoolFilter !== null && trim((string) $schoolFilter) !== '') {
+            $sql .= ' AND s.school = :school';
+            $params['school'] = trim((string) $schoolFilter);
         }
         if ($filters['program'] !== null && trim($filters['program']) !== '') {
             $sql .= ' AND s.program = :program';
@@ -2355,7 +2354,7 @@ final class Repository
 
         $eventSql = <<<'SQL'
             SELECT id, public_id, name, event_date, start_time, end_time,
-                   event_type, event_category, status, target_department,
+                   event_type, event_category, status, target_school, target_school AS target_department,
                    CASE
                      WHEN end_time <= start_time
                        THEN DATE_ADD(TIMESTAMP(event_date, end_time), INTERVAL 1 DAY)
@@ -2496,14 +2495,14 @@ final class Repository
             SELECT s.user_id AS student_id, u.public_id AS student_public_id,
                     s.student_id_number,
                     TRIM(CONCAT(s.first_name, ' ', s.last_name)) AS student_name,
-                    s.department, s.program, s.year_level, s.block
+                    s.school, s.school AS department, s.program, s.year_level
                FROM students s
                JOIN users u ON u.id = s.user_id
               WHERE u.role = 'student' AND u.status = 'active'
             SQL;
         $studentParams = [];
         if ($department !== null) {
-            $studentSql .= ' AND s.department = :department';
+            $studentSql .= ' AND s.school = :department';
             $studentParams['department'] = $department;
         }
         if ($program !== null) {
@@ -2555,10 +2554,10 @@ final class Repository
                 'studentPublicId' => $student['student_public_id'] ?? null,
                 'studentIdNumber' => $student['student_id_number'],
                 'studentName' => $student['student_name'],
+                'school' => $studentDepartment ?? 'Unassigned',
                 'department' => $studentDepartment ?? 'Unassigned',
                 'program' => $studentProgram ?? 'Unassigned',
                 'yearLevel' => $student['year_level'] ?? null,
-                'block' => $student['block'] ?? null,
                 'totalAbsences' => $absences,
                 'forSanction' => $absences > 3,
                 'attendance' => $attendance === [] ? new \stdClass() : $attendance,
@@ -2643,6 +2642,11 @@ final class Repository
      * the whole event, because a four_point event stores AM and PM in separate
      * rows; that is why $scanNumber is part of the INSERT.
      *
+     * $eventSpanCloseMinutes switches the window from "check-in closes N
+     * minutes after the start" to the whole event span. A four_point event
+     * needs that for its PM scan, which happens after the check-in window has
+     * long closed. Null keeps the documented check-in window.
+     *
      * @param array<string,mixed> $input
      */
     public function checkIn(
@@ -2651,12 +2655,24 @@ final class Repository
         int $closeMinutesAfter = 360,
         string $timezone = 'Asia/Manila',
         int $lateGraceMinutes = 15,
-        int $scanNumber = 1
+        int $scanNumber = 1,
+        ?int $eventSpanCloseMinutes = null
     ): array
     {
         $eventId = (int) $input['eventId'];
         $studentId = (int) $input['studentId'];
-        $this->assertCheckInWindow($eventId, $openMinutesBefore, $closeMinutesAfter, $timezone);
+        if ($eventSpanCloseMinutes !== null) {
+            $this->assertEventSpanWindow(
+                $eventId,
+                $openMinutesBefore,
+                $eventSpanCloseMinutes,
+                $timezone,
+                'checkin_closed',
+                'This event is outside its check-in window.'
+            );
+        } else {
+            $this->assertCheckInWindow($eventId, $openMinutesBefore, $closeMinutesAfter, $timezone);
+        }
 
         $activeStudent = $this->db->prepare(
             "SELECT 1 FROM users u JOIN students s ON s.user_id = u.id
@@ -2709,13 +2725,18 @@ final class Repository
         return $this->mapAttendance($row->fetch(), $lateGraceMinutes);
     }
 
-    /**
+        /**
      * Record a check-out against an existing check-in row.
      *
      * The attendance table keeps one row per student/event, so checking out
      * updates check_out_time instead of inserting a second row. The UPDATE is
      * guarded by `check_out_time IS NULL`; a race between two kiosks is
      * resolved by MySQL, not by a prior SELECT.
+     *
+     * $eventSpanCloseMinutes has the same meaning as in checkIn(): when set,
+     * the scan is bounded by the event span instead of the check-out window
+     * anchored to end_time. A four_point AM out happens mid-event, long before
+     * that window opens.
      *
      * @param array<string,mixed> $input
      */
@@ -2724,11 +2745,24 @@ final class Repository
         int $openMinutesBeforeEnd = 60,
         int $closeMinutesAfterEnd = 60,
         string $timezone = 'Asia/Manila',
-        int $lateGraceMinutes = 15
-    ): array {
+        int $lateGraceMinutes = 15,
+        ?int $eventSpanCloseMinutes = null
+    ): array
+    {
         $eventId = (int) $input['eventId'];
         $studentId = (int) $input['studentId'];
-        $this->assertCheckoutWindow($eventId, $openMinutesBeforeEnd, $closeMinutesAfterEnd, $timezone);
+        if ($eventSpanCloseMinutes !== null) {
+            $this->assertEventSpanWindow(
+                $eventId,
+                $openMinutesBeforeEnd,
+                $eventSpanCloseMinutes,
+                $timezone,
+                'checkout_closed',
+                'This event is outside its check-out window.'
+            );
+        } else {
+            $this->assertCheckoutWindow($eventId, $openMinutesBeforeEnd, $closeMinutesAfterEnd, $timezone);
+        }
 
         $row = $this->findAttendanceRow($eventId, $studentId);
         if ($row === false) {
@@ -2807,7 +2841,7 @@ final class Repository
         // identical event-window lookup.
 
         $stmt = $this->db->prepare(
-            'SELECT u.id, u.role, u.status, s.first_name, s.last_name, s.department
+            'SELECT u.id, u.role, u.status, s.first_name, s.last_name, s.school, s.school AS department
              FROM users u
              JOIN students s ON s.user_id = u.id
              WHERE u.id = :student_id
@@ -2869,7 +2903,7 @@ final class Repository
         // match several legacy year-prefixed records, so keep every suffix
         // match and verify each one instead of guessing by ID alone.
         $studentSql = 'SELECT u.id, u.role, u.status, s.first_name, s.last_name,
-                              s.department, s.student_id_number, s.fingerprint_template
+                              s.school, s.school AS department, s.student_id_number, s.fingerprint_template
                        FROM students s
                        JOIN users u ON u.id = s.user_id
                        WHERE u.role = \'student\' AND u.status = \'active\' AND ';
@@ -2893,7 +2927,7 @@ final class Repository
         // Candidate scope follows the event audience: department-targeted
         // events only compare eligible students for this ID.
         $eventStmt = $this->db->prepare(
-            'SELECT target_department FROM events WHERE id = :id LIMIT 1'
+            'SELECT target_school, target_school AS target_department FROM events WHERE id = :id LIMIT 1'
         );
         $eventStmt->execute(['id' => $eventId]);
         $event = $eventStmt->fetch();
@@ -2933,7 +2967,7 @@ final class Repository
         }
 
         if ($eligibleCount === 0) {
-            Response::fail('not_eligible', 'This event is not open to the selected student department.', 403);
+            Response::fail('not_eligible', 'This event is not open to the selected student school.', 403);
         }
         if ($templateCount === 0) {
             error_log("[kiosk] No fingerprint template for student {$studentIdentifier}");
@@ -3096,7 +3130,7 @@ final class Repository
         // Load the event's attendance_type and target department so we can
         // enforce both the scan policy and department eligibility.
         $eventRow = $this->db->prepare(
-            'SELECT attendance_type, target_department FROM events WHERE id = :id LIMIT 1'
+            'SELECT attendance_type, target_school, target_school AS target_department FROM events WHERE id = :id LIMIT 1'
         );
         $eventRow->execute(['id' => $eventId]);
         $event = $eventRow->fetch();
@@ -3109,7 +3143,7 @@ final class Repository
         // attendance row is written so an ineligible scan leaves no trace.
         $targetDepartment = $event !== false ? ($event['target_department'] ?? null) : null;
         if (!empty($targetDepartment) && (string) ($student['department'] ?? '') !== (string) $targetDepartment) {
-            Response::fail('not_eligible', 'This event is not open to your department.', 403);
+            Response::fail('not_eligible', 'This event is not open to your school.', 403);
         }
 
         if ($action === 'out') {
@@ -3180,10 +3214,16 @@ final class Repository
                 }
                 $attendance = $this->checkOut(
                     ['eventId' => $eventId, 'studentId' => $studentId],
-                    $checkoutOpenMinutesBeforeEnd,
+                    // In span mode the first argument is "minutes before the
+                    // event opens", so every four_point scan shares the same
+                    // opening time as the check-in scans above.
+                    $openMinutesBefore,
                     $checkoutCloseMinutesAfterEnd,
                     $timezone,
-                    $lateGraceMinutes
+                    $lateGraceMinutes,
+                    // A four_point AM out happens mid-event, so the scan is
+                    // bounded by the event span, not the end-anchored window.
+                    $checkoutCloseMinutesAfterEnd
                 );
                 $this->db->prepare(
                     'UPDATE attendance_records SET scan_number = :n WHERE id = :id'
@@ -3247,7 +3287,9 @@ final class Repository
                         $openMinutesBefore,
                         $closeMinutesAfter,
                         $timezone,
-                        $lateGraceMinutes
+                        $lateGraceMinutes,
+                        1,
+                        $checkoutCloseMinutesAfterEnd
                     );
                     $attendance['message'] = "Welcome, {$studentName}! AM time in recorded.";
                     $attendance['scanNumber'] = 1;
@@ -3285,7 +3327,10 @@ final class Repository
                             $closeMinutesAfter,
                             $timezone,
                             $lateGraceMinutes,
-                            $nextScan
+                            $nextScan,
+                            // The PM scan happens after the check-in window has
+                            // closed, so it is bounded by the event span too.
+                            $checkoutCloseMinutesAfterEnd
                         );
                         $attendance['message'] = "Welcome, {$studentName}! PM time in recorded.";
                     } else {
@@ -3362,6 +3407,52 @@ final class Repository
         $now = new \DateTimeImmutable('now', $zone);
         if ($now < $opensAt || $now > $closesAt) {
             Response::fail('checkin_closed', 'This event is outside its check-in window.', 409);
+        }
+    }
+
+    /**
+     * Window for a four_point event: every one of its four scans happens while
+     * the event is running, so the whole cycle is bounded by the event span
+     * [start - openMinutesBefore, end + closeMinutesAfterEnd].
+     *
+     * The tail-anchored check-out window cannot express this. With the default
+     * 60/60 offsets an eight-hour event would only accept its AM out in the
+     * last hour, and by then the check-in window for the PM scan has already
+     * closed — the cycle was unreachable.
+     */
+    private function assertEventSpanWindow(
+        int $eventId,
+        int $openMinutesBefore,
+        int $closeMinutesAfterEnd,
+        string $timezone,
+        string $closedCode,
+        string $closedMessage
+    ): void {
+        $stmt = $this->db->prepare(
+            'SELECT event_date, start_time, end_time, status FROM events WHERE id = :id LIMIT 1'
+        );
+        $stmt->execute(['id' => $eventId]);
+        $event = $stmt->fetch();
+        if ($event === false) {
+            Response::fail('event_not_found', 'No event is registered under that ID.', 404);
+        }
+        if ($event['status'] !== 'scheduled') {
+            Response::fail('event_unavailable', 'This event is not accepting scans.', 409);
+        }
+        $zone = new \DateTimeZone($timezone);
+        $date = (string) $event['event_date'];
+        $start = new \DateTimeImmutable($date . ' ' . (string) $event['start_time'], $zone);
+        $end = new \DateTimeImmutable($date . ' ' . (string) $event['end_time'], $zone);
+        // TIME columns carry no date; an end_time earlier than start_time is
+        // an event that runs past midnight, so its end belongs to the next day.
+        if ($end <= $start) {
+            $end = $end->modify('+1 day');
+        }
+        $opensAt = $start->modify(sprintf('-%d minutes', max(0, $openMinutesBefore)));
+        $closesAt = $end->modify(sprintf('+%d minutes', max(0, $closeMinutesAfterEnd)));
+        $now = new \DateTimeImmutable('now', $zone);
+        if ($now < $opensAt || $now > $closesAt) {
+            Response::fail($closedCode, $closedMessage, 409);
         }
     }
 
@@ -3564,10 +3655,10 @@ final class Repository
             'status'             => $row['status'],
             'mustChangePassword' => (bool) (int) ($row['must_change_password'] ?? 0),
             'studentIdNumber'    => $row['student_id_number'] ?? null,
+            'school'             => $department,
             'department'         => $department,
             'program'            => $program,
             'yearLevel'          => $row['year_level'] ?? null,
-            'block'              => $row['block'] ?? null,
             'fingerprintEnrolled' => count($enrolledFingers) === count(self::FINGERPRINT_FINGERS),
             'fingerprintFingersCompleted' => count($enrolledFingers),
             'enrolledFingers' => $enrolledFingers,
@@ -3600,13 +3691,13 @@ final class Repository
              FROM users u
              LEFT JOIN students s ON s.user_id = u.id
              WHERE u.status = 'active'
-               AND (:target_audience IS NULL OR s.user_id IS NULL OR s.department = :target_department)"
+               AND (:target_audience IS NULL OR s.user_id IS NULL OR s.school = :target_school)"
         );
         $notify->execute([
             'message' => $this->eventAnnouncementMessage($name, $venue, $date, $start),
             'event_id' => $eventId,
             'target_audience' => $targetDepartment,
-            'target_department' => $targetDepartment,
+            'target_school' => $targetSchool,
         ]);
     }
 
@@ -3651,15 +3742,20 @@ final class Repository
      * True when an event's target audience includes the given department.
      * An untargeted (null/blank) event belongs to every department.
      */
-    private function eventTargetsDepartment(?string $targetDepartment, string $department): bool
+    public function eventTargetsSchool(?string $targetSchool, string $school): bool
     {
-        $target = trim((string) $targetDepartment);
+        $target = trim((string) $targetSchool);
         if ($target === '') {
             return true;
         }
-        $normalizedTarget = ProgramCatalog::normalizeDepartment($target) ?? $target;
-        $normalizedDepartment = ProgramCatalog::normalizeDepartment($department) ?? trim($department);
-        return $normalizedDepartment !== '' && strcasecmp($normalizedTarget, $normalizedDepartment) === 0;
+        $normalizedTarget = ProgramCatalog::normalizeSchool($target) ?? $target;
+        $normalizedSchool = ProgramCatalog::normalizeSchool($school) ?? trim($school);
+        return $normalizedSchool !== '' && strcasecmp($normalizedTarget, $normalizedSchool) === 0;
+    }
+
+    public function eventTargetsDepartment(?string $targetDepartment, string $department): bool
+    {
+        return $this->eventTargetsSchool($targetDepartment, $department);
     }
 
     /**
@@ -3716,7 +3812,8 @@ final class Repository
             'type'        => $category,
             'mandatory'   => $mandatory,
             'semester'    => $row['semester'] ?? 'N/A',
-            'targetDepartment' => $row['target_department'] ?? null,
+            'targetSchool'     => $row['target_school'] ?? $row['target_department'] ?? null,
+            'targetDepartment' => $row['target_school'] ?? $row['target_department'] ?? null,
             'attendanceType' => $row['attendance_type'] ?? 'single',
             // No column stores the recurrence rule; the UI hides the badge
             // when this is falsy, so null is the honest value.
@@ -3809,10 +3906,10 @@ final class Repository
         }
 
         $record['studentName'] = $name !== '' ? $name : 'Unknown student';
+        $record['school'] = $department ?? 'Unassigned';
         $record['department'] = $department ?? 'Unassigned';
         $record['program'] = $program ?? 'Unassigned';
         $record['yearLevel'] = $row['year_level'] ?? null;
-        $record['block'] = $row['block'] ?? null;
         $record['eventName'] = $row['event_name'] ?? null;
         $record['eventDate'] = $row['event_date'] ?? null;
         $record['eventSemester'] = $row['semester'] ?? null;

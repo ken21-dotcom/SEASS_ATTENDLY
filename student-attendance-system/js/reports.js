@@ -48,9 +48,9 @@
   // the same three schools the seed data and ProgramCatalog use, so the local
   // and server paths agree.
   var DEPARTMENT_OPTIONS = [
-    { value: 'School of Computer Studies', label: 'School of Computer Studies' },
+    { value: 'School of Computing Studies', label: 'School of Computing Studies' },
     { value: 'School of Nursing', label: 'School of Nursing' },
-    { value: 'School of Business Management', label: 'School of Business Management' },
+    { value: 'School of Business and Management', label: 'School of Business and Management' },
   ];
 
   function valueOf(id) {
@@ -125,7 +125,7 @@
   }
 
   function populateDepartmentSelect() {
-    var select = byId('reportDepartment');
+    var select = byId('reportSchool') || byId('reportDepartment');
     if (!select) return;
     var selected = select.value;
     var taxonomy = getStudentOrgTaxonomy();
@@ -193,7 +193,7 @@
   }
 
   function populateSanctionDepartmentSelect() {
-    var select = byId('sanctionDepartmentFilter');
+    var select = byId('sanctionSchoolFilter') || byId('sanctionDepartmentFilter');
     if (!select) return;
     var selected = select.value;
     // Prefer the database taxonomy when the backend has served one; fall back
@@ -345,6 +345,7 @@
 
   var DEPARTMENT_ACRONYMS = {
     'School of Computer Studies': 'SCS',
+    'School of Computing Studies': 'SCS',
     'School of Nursing': 'SON',
     'School of Business Management': 'SBM'
   };
@@ -1290,7 +1291,7 @@
   }
 
   function exportCsv() {
-    var headers = ['Student', 'Student ID', 'Department', 'Program', 'Year Level', 'Block', 'Event', 'Date', 'Check-in', 'Check-out', 'Status'];
+    var headers = ['Student', 'Student ID', 'School', 'Program', 'Year Level', 'Event', 'Date', 'Check-in', 'Check-out', 'Status'];
     var rows = state.rows.map(function (row) {
       return [
         rowValue(row, 'studentName', ''),
@@ -1446,7 +1447,7 @@
 
   function exportSanctionCsv() {
     var events = state.sanctionEvents || [];
-    var headers = ['Student ID', 'Name', 'Block'];
+    var headers = ['Student ID', 'Name'];
 
     events.forEach(function (event) {
       var name = event.name || 'Event';

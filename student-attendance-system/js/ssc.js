@@ -29,12 +29,12 @@ document.addEventListener('DOMContentLoaded', async function() {
     initGroupedStudentList({
       tbodyId: 'studentTableBody',
       countId: 'studentCount',
-      departmentFilterId: 'filterDepartment',
+      departmentFilterId: 'filterSchool',
       courseFilterId: 'filterCourse',
       yearFilterId: 'filterYear',
       fingerprintEnrollmentFilterId: 'filterFingerprintEnrollment',
       searchId: 'studentSearch',
-      colspan: 6,
+      colspan: 5,
       renderRow: (student) => {
         const fingersDone = studentFingerprintFingersCompleted(student);
         const fingerprintsComplete = fingersDone === 10;
@@ -42,7 +42,7 @@ document.addEventListener('DOMContentLoaded', async function() {
         `<td>${escapeHtml(student.studentIdNumber || student.id)}</td>` +
         `<td>${escapeHtml(student.email)}</td>` +
         `<td>${yearBadge(student)}</td>` +
-        `<td>${escapeHtml(student.block || '—')}</td>` +
+        
         `<td><div class="small mb-1 ${fingerprintsComplete ? 'text-success' : 'text-warning fw-semibold'}">` +
           `<i class="bi bi-fingerprint"></i> ${fingerprintsComplete ? 'Enrolled' : 'Incomplete: ' + fingersDone + '/10 fingers'}</div>` +
           `<div class="small text-muted">Fingerprint enrollment is administrator-only.</div></td>`;

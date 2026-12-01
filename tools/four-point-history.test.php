@@ -77,14 +77,14 @@ try {
     $studentId = (int) $db->lastInsertId();
 
     $db->prepare(
-        "INSERT INTO students (user_id, student_id_number, first_name, last_name, department, program, year_level, block)
-         VALUES (:uid, '2026-90051', 'Four', 'Point', 'School of Computer Studies', 'BSIT', '1', 'A')"
+        "INSERT INTO students (user_id, student_id_number, first_name, last_name, school, program, year_level)
+         VALUES (:uid, '2026-90051', 'Four', 'Point', 'School of Computing Studies', 'BSIT', '1')"
     )->execute(['uid' => $studentId]);
 
     $eventDate = date('Y-m-d', strtotime('-1 day'));
     $db->prepare(
         "INSERT INTO events (public_id, name, event_date, start_time, end_time, venue, event_type,
-                             event_category, semester, target_department, attendance_type, status, created_by)
+                             event_category, semester, target_school, attendance_type, status, created_by)
          VALUES ('FPTEVT', 'Four Point Regression Event', :date, '08:00', '17:00', 'Room',
                  'mandatory', 'major', 'N/A', NULL, 'four_point', 'completed', :by)"
     )->execute(['date' => $eventDate, 'by' => $adminId]);

@@ -50,35 +50,34 @@ CREATE TEMPORARY TABLE seed_students (
   student_id_number VARCHAR(30)  NOT NULL UNIQUE,
   first_name        VARCHAR(100) NOT NULL,
   last_name         VARCHAR(100) NOT NULL,
-  department        VARCHAR(100) NOT NULL,
+  school            VARCHAR(100) NOT NULL,
   program           VARCHAR(100) NOT NULL,
-  year_level        VARCHAR(20)  NOT NULL,
-  block             VARCHAR(30)  NOT NULL
+  year_level        VARCHAR(20)  NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO seed_students
-  (public_id, email, student_id_number, first_name, last_name, department, program, year_level, block)
+  (public_id, email, student_id_number, first_name, last_name, school, program, year_level)
 VALUES
-  ('STUD_101', 'juan.delacruz@attendly.edu',        '2026-01001', 'Juan',       'Dela Cruz',           'School of Computer Studies',   'BSIT', '1', 'A'),
-  ('STUD_102', 'maria.santos@attendly.edu',         '2026-01002', 'Maria',      'Santos',              'School of Computer Studies',   'BSIT', '1', 'B'),
-  ('STUD_103', 'jose.rizal@attendly.edu',           '2026-01003', 'Jose',       'Rizal',               'School of Business Management','BSEntrep', '1', 'A'),
-  ('STUD_104', 'andres.bonifacio@attendly.edu',     '2026-01004', 'Andres',     'Bonifacio',           'School of Computer Studies',   'BSIT', '2', 'A'),
-  ('STUD_105', 'gabriela.silang@attendly.edu',      '2026-01005', 'Gabriela',   'Silang',              'School of Business Management','BSHM', '2', 'B'),
-  ('STUD_106', 'emilio.aguinaldo@attendly.edu',     '2026-01006', 'Emilio',     'Aguinaldo',           'School of Nursing',            'BSN',  '2', 'A'),
-  ('STUD_107', 'apolinario.mabini@attendly.edu',    '2026-01007', 'Apolinario', 'Mabini',              'School of Computer Studies',   'BSIT', '2', 'A'),
-  ('STUD_108', 'melchora.aquino@attendly.edu',      '2026-01008', 'Melchora',   'Aquino',              'School of Business Management','BSEntrep', '2', 'B'),
-  ('STUD_109', 'marcelo.delpilar@attendly.edu',     '2026-01009', 'Marcelo',    'del Pilar',           'School of Computer Studies',   'BSIT', '3', 'A'),
-  ('STUD_110', 'gregoria.dejesus@attendly.edu',     '2026-01010', 'Gregoria',   'de Jesus',            'School of Business Management','BSHM', '3', 'A'),
-  ('STUD_111', 'antonio.luna@attendly.edu',         '2026-01011', 'Antonio',    'Luna',                'School of Nursing',            'BSN',  '3', 'B'),
-  ('STUD_112', 'josefa.escoda@attendly.edu',        '2026-01012', 'Josefa',     'Llanes Escoda',       'School of Computer Studies',   'BSIT', '3', 'A'),
-  ('STUD_113', 'ramon.magsaysay@attendly.edu',      '2026-01013', 'Ramon',      'Magsaysay',           'School of Business Management','BSHM', '4', 'A'),
-  ('STUD_114', 'corazon.aquino@attendly.edu',       '2026-01014', 'Corazon',    'Aquino',              'School of Nursing',            'BSN',  '4', 'A'),
-  ('STUD_115', 'benigno.aquino@attendly.edu',       '2026-01015', 'Benigno',    'Aquino',              'School of Nursing',            'BSN',  '4', 'B'),
-  ('STUD_116', 'francisco.balagtas@attendly.edu',   '2026-01016', 'Francisco',  'Balagtas',            'School of Computer Studies',   'BSIT', '4', 'A'),
-  ('STUD_117', 'trinidad.tecson@attendly.edu',      '2026-01017', 'Trinidad',   'Tecson',              'School of Business Management','BSEntrep', '3', 'A'),
-  ('STUD_118', 'graciano.lopezjaena@attendly.edu',  '2026-01018', 'Graciano',   'Lopez Jaena',         'School of Business Management','BSHM', '2', 'B'),
-  ('STUD_119', 'leona.florentino@attendly.edu',     '2026-01019', 'Leona',      'Florentino',          'School of Computer Studies',   'BSIT', '4', 'A'),
-  ('STUD_120', 'diego.silang@attendly.edu',         '2026-01020', 'Diego',      'Silang',              'School of Business Management','BSEntrep', '1', 'B');
+  ('STUD_101', 'juan.delacruz@attendly.edu',        '2026-01001', 'Juan',       'Dela Cruz',           'School of Computing Studies',   'BSIT', '1'),
+  ('STUD_102', 'maria.santos@attendly.edu',         '2026-01002', 'Maria',      'Santos',              'School of Computing Studies',   'BSIT', '1'),
+  ('STUD_103', 'jose.rizal@attendly.edu',           '2026-01003', 'Jose',       'Rizal',               'School of Business and Management','BSEntrep', '1'),
+  ('STUD_104', 'andres.bonifacio@attendly.edu',     '2026-01004', 'Andres',     'Bonifacio',           'School of Computing Studies',   'BSIT', '2'),
+  ('STUD_105', 'gabriela.silang@attendly.edu',      '2026-01005', 'Gabriela',   'Silang',              'School of Business and Management','BSHM', '2'),
+  ('STUD_106', 'emilio.aguinaldo@attendly.edu',     '2026-01006', 'Emilio',     'Aguinaldo',           'School of Nursing',            'BSN', '2'),
+  ('STUD_107', 'apolinario.mabini@attendly.edu',    '2026-01007', 'Apolinario', 'Mabini',              'School of Computing Studies',   'BSIT', '2'),
+  ('STUD_108', 'melchora.aquino@attendly.edu',      '2026-01008', 'Melchora',   'Aquino',              'School of Business and Management','BSEntrep', '2'),
+  ('STUD_109', 'marcelo.delpilar@attendly.edu',     '2026-01009', 'Marcelo',    'del Pilar',           'School of Computing Studies',   'BSIT', '3'),
+  ('STUD_110', 'gregoria.dejesus@attendly.edu',     '2026-01010', 'Gregoria',   'de Jesus',            'School of Business and Management','BSHM', '3'),
+  ('STUD_111', 'antonio.luna@attendly.edu',         '2026-01011', 'Antonio',    'Luna',                'School of Nursing',            'BSN', '3'),
+  ('STUD_112', 'josefa.escoda@attendly.edu',        '2026-01012', 'Josefa',     'Llanes Escoda',       'School of Computing Studies',   'BSIT', '3'),
+  ('STUD_113', 'ramon.magsaysay@attendly.edu',      '2026-01013', 'Ramon',      'Magsaysay',           'School of Business and Management','BSHM', '4'),
+  ('STUD_114', 'corazon.aquino@attendly.edu',       '2026-01014', 'Corazon',    'Aquino',              'School of Nursing',            'BSN', '4'),
+  ('STUD_115', 'benigno.aquino@attendly.edu',       '2026-01015', 'Benigno',    'Aquino',              'School of Nursing',            'BSN', '4'),
+  ('STUD_116', 'francisco.balagtas@attendly.edu',   '2026-01016', 'Francisco',  'Balagtas',            'School of Computing Studies',   'BSIT', '4'),
+  ('STUD_117', 'trinidad.tecson@attendly.edu',      '2026-01017', 'Trinidad',   'Tecson',              'School of Business and Management','BSEntrep', '3'),
+  ('STUD_118', 'graciano.lopezjaena@attendly.edu',  '2026-01018', 'Graciano',   'Lopez Jaena',         'School of Business and Management','BSHM', '2'),
+  ('STUD_119', 'leona.florentino@attendly.edu',     '2026-01019', 'Leona',      'Florentino',          'School of Computing Studies',   'BSIT', '4'),
+  ('STUD_120', 'diego.silang@attendly.edu',         '2026-01020', 'Diego',      'Silang',              'School of Business and Management','BSEntrep', '1');
 
 INSERT INTO users
   (public_id, role, email, display_name, password_hash, status, must_change_password)
@@ -93,19 +92,18 @@ ON DUPLICATE KEY UPDATE
   status        = 'active';
 
 INSERT INTO students
-  (user_id, student_id_number, first_name, last_name, department,
-   program, year_level, block, approved_by, approved_at)
-SELECT u.id, t.student_id_number, t.first_name, t.last_name, t.department,
-       t.program, t.year_level, t.block, @creator_id, NOW()
+  (user_id, student_id_number, first_name, last_name, school,
+   program, year_level, approved_by, approved_at)
+SELECT u.id, t.student_id_number, t.first_name, t.last_name, t.school,
+       t.program, t.year_level, @creator_id, NOW()
 FROM seed_students t
 JOIN users u ON u.email = t.email
 ON DUPLICATE KEY UPDATE
   first_name    = VALUES(first_name),
   last_name     = VALUES(last_name),
-  department    = VALUES(department),
+  school        = VALUES(school),
   program       = VALUES(program),
   year_level    = VALUES(year_level),
-  block         = VALUES(block),
   approved_by   = VALUES(approved_by),
   approved_at   = VALUES(approved_at);
 
@@ -156,7 +154,7 @@ VALUES
 
 INSERT INTO events
   (public_id, name, description, event_date, start_time, end_time, venue,
-   event_type, event_category, semester, target_department, attendance_type,
+   event_type, event_category, semester, target_school, attendance_type,
    status, created_by)
 SELECT public_id, name, description, event_date, start_time, end_time, venue,
        event_type, event_category, semester, NULL, attendance_type,
