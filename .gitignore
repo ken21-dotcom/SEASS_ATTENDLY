@@ -46,3 +46,9 @@ ui-audit/
 # Local configuration backups: they hold live secrets and must never be committed.
 *.backup
 attendly-backend/config/config.php.*
+
+backup_*.sql
+.claude/
+
+backup_*.sql
+.claude/

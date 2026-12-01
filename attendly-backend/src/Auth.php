@@ -1,6 +1,6 @@
 <?php
 /**
- * ATTENDLY — Session Authentication
+ * ATTENDLY - Session Authentication
  *
  * Passwords are verified with password_verify() against the bcrypt hash
  * stored in users.password_hash. Plaintext is never logged, compared
@@ -78,10 +78,33 @@ final class Auth
         init_session();
         regenerate_session();
 
-        // Officers stay out until an administrator approves them.
-        if ($user['role'] === 'ssc_officer' && !$this->officerApproved((int) $user['id'])) {
-            Response::fail('officer_pending', 'Your officer account is awaiting administrator approval.', 403);
+        // Officers (ssc_officer, psits_officer) need admin approval.
+        // Staff roles (dsa_staff, scs_staff) are active immediately.
+        if (in_array($user['role'], ['ssc_officer', 'psits_officer'], true)) {
+            $officerStatus = $this->officerStatus((int) $user['id']);
+            if ($officerStatus === 'pending') {
+                Response::fail(
+                    'officer_pending',
+                    'Your account is pending approval - check back soon.',
+                    403
+                );
+            }
+            if ($officerStatus === 'rejected') {
+                Response::fail(
+                    'officer_rejected',
+                    'Your account has been rejected - contact the administrator.',
+                    403
+                );
+            }
+            if ($officerStatus !== 'approved') {
+                Response::fail(
+                    'officer_deactivated',
+                    'Your account has been deactivated - contact the administrator.',
+                    403
+                );
+            }
         }
+
 
         $safe = $this->safeUser($user);
 
@@ -227,14 +250,15 @@ final class Auth
         ]);
     }
 
-    private function officerApproved(int $userId): bool
-    {
-        $stmt = $this->db->prepare(
-            'SELECT status FROM ssc_officers WHERE user_id = :uid LIMIT 1'
-        );
-        $stmt->execute(['uid' => $userId]);
-        return $stmt->fetchColumn() === 'approved';
-    }
+    private function officerStatus(int $userId): ?string
+        {
+            $stmt = $this->db->prepare(
+                'SELECT status FROM ssc_officers WHERE user_id = :uid LIMIT 1'
+            );
+            $stmt->execute(['uid' => $userId]);
+            $status = $stmt->fetchColumn();
+            return $status === false ? null : (string) $status;
+        }
 
   /**
    * Generate SQL scope condition for a user's role and school/program limits.
@@ -326,9 +350,12 @@ final class Auth
     public static function clientRole(string $dbRole): string
     {
         return match ($dbRole) {
-            'administrator' => 'admin',
-            'ssc_officer'  => 'ssc-officer',
-            default         => $dbRole,
+            'administrator'  => 'admin',
+            'ssc_officer'    => 'ssc-officer',
+            'dsa_staff'      => 'dsa-staff',
+            'scs_staff'      => 'scs-staff',
+            'psits_officer'  => 'psits-officer',
+            default          => $dbRole,
         };
     }
 
@@ -338,9 +365,12 @@ final class Auth
     public static function dbRole(string $clientRole): string
     {
         return match ($clientRole) {
-            'admin'       => 'administrator',
-            'ssc-officer' => 'ssc_officer',
-            default       => $clientRole,
+            'admin'          => 'administrator',
+            'ssc-officer'    => 'ssc_officer',
+            'dsa-staff'      => 'dsa_staff',
+            'scs-staff'      => 'scs_staff',
+            'psits-officer'  => 'psits_officer',
+            default          => $clientRole,
         };
     }
 

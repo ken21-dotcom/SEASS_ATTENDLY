@@ -26,6 +26,14 @@
 - **Login blocked for**: pending officers (message: "pending approval, check back soon"), rejected officers (message: "account rejected, contact admin"), deactivated officers (message: "account deactivated, contact admin"). Staff roles (dsa_staff, scs_staff) log in immediately with no approval check.
 - **Officer table**: Single ssc_officers table with organization column (SSC / PSITS). Fields: user_id, status (pending/approved/deactivated/rejected), organization, rejected_by (user.id), rejected_at (timestamp), rejection_reason (varchar).
 
+### Confirmed Additional Rules (Phase 3a Kickoff)
+- **Officer appointment authority**: Only dsa_staff may appoint SSC officers; only scs_staff may appoint PSITS officers (SCS staff may only appoint Computing Studies students). New officers start as pending; only Admin approves or rejects via PATCH /users/:id/status. Rejected officers are never deleted.
+- **Corrections scope**: Admin, DSA staff and SSC officers review all; SCS staff and PSITS officers review only in-scope students; students see only their own.
+- **Events scope**: All roles may list in-scope events, but edit and delete are allowed only for events inside the caller's own scope.
+- **/audit-logs access**: Admin and ssc-officer only (no new staff roles).
+- **GET /users for non-admin**: Returns students only, within the caller's scope.
+- **must_change_password**: Staff and officer accounts get must_change_password=true on creation/appointment, enforced on first login.
+
 ### Scope Rules (Server-Derived, Never from Client)
 Scope is determined by user role + scope columns in users table:
 - **users.scope_school**: NULL (all schools) or specific school name

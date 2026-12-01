@@ -8,18 +8,25 @@ ALTER TABLE events
     CHANGE COLUMN target_department target_school VARCHAR(100) NULL DEFAULT NULL;
 
 UPDATE students
-SET school = CASE
-    WHEN school LIKE '%Computer%' OR school LIKE '%Computing%' THEN 'School of Computing Studies'
-    WHEN school LIKE '%Nursing%' THEN 'School of Nursing'
-    WHEN school LIKE '%Business%' THEN 'School of Business and Management'
-    ELSE school
-END;
+SET school = 'School of Computing Studies'
+WHERE school IN ('Computer Studies', 'Computing Studies', 'School of Computing Studies');
+
+UPDATE students
+SET school = 'School of Nursing'
+WHERE school IN ('Nursing', 'School of Nursing');
+
+UPDATE students
+SET school = 'School of Business and Management'
+WHERE school IN ('Business', 'Business and Management', 'School of Business and Management');
 
 UPDATE events
-SET target_school = CASE
-    WHEN target_school LIKE '%Computer%' OR target_school LIKE '%Computing%' THEN 'School of Computing Studies'
-    WHEN target_school LIKE '%Nursing%' THEN 'School of Nursing'
-    WHEN target_school LIKE '%Business%' THEN 'School of Business and Management'
-    ELSE target_school
-END
-WHERE target_school IS NOT NULL;
+SET target_school = 'School of Computing Studies'
+WHERE target_school IN ('Computer Studies', 'Computing Studies', 'School of Computing Studies');
+
+UPDATE events
+SET target_school = 'School of Nursing'
+WHERE target_school IN ('Nursing', 'School of Nursing');
+
+UPDATE events
+SET target_school = 'School of Business and Management'
+WHERE target_school IN ('Business', 'Business and Management', 'School of Business and Management');
