@@ -29,12 +29,12 @@ document.addEventListener('DOMContentLoaded', async function() {
     initGroupedStudentList({
       tbodyId: 'studentTableBody',
       countId: 'studentCount',
-      departmentFilterId: 'filterDepartment',
+      departmentFilterId: 'filterSchool',
       courseFilterId: 'filterCourse',
       yearFilterId: 'filterYear',
       fingerprintEnrollmentFilterId: 'filterFingerprintEnrollment',
       searchId: 'studentSearch',
-      colspan: 6,
+      colspan: 5,
       renderRow: (student) => {
         const fingersDone = studentFingerprintFingersCompleted(student);
         const fingerprintsComplete = fingersDone === 10;
@@ -42,13 +42,10 @@ document.addEventListener('DOMContentLoaded', async function() {
         `<td>${escapeHtml(student.studentIdNumber || student.id)}</td>` +
         `<td>${escapeHtml(student.email)}</td>` +
         `<td>${yearBadge(student)}</td>` +
-        `<td>${escapeHtml(student.block || '—')}</td>` +
+        
         `<td><div class="small mb-1 ${fingerprintsComplete ? 'text-success' : 'text-warning fw-semibold'}">` +
           `<i class="bi bi-fingerprint"></i> ${fingerprintsComplete ? 'Enrolled' : 'Incomplete: ' + fingersDone + '/10 fingers'}</div>` +
-          `<button class="btn btn-sm btn-outline-success" type="button" ` +
-          `onclick="enrollStudentFingerprint('${escapeHtml(student.id)}')" ` +
-          `title="Enroll or re-do one of this student's ten fingers">` +
-          `<i class="bi bi-fingerprint"></i> Manage Fingerprints</button></td>`;
+          `<div class="small text-muted">Fingerprint enrollment is administrator-only.</div></td>`;
       },
     });
   }
@@ -219,30 +216,43 @@ function loadEventsTable() {
   const tbody = document.getElementById('eventTableBody');
   if (!tbody) return;
   if (!events.length) {
-    tbody.innerHTML = emptyTableRow(6, 'No events yet', 'Create an event to start tracking attendance.', 'bi-calendar-plus');
+    tbody.innerHTML = emptyTableRow(8, 'No events yet', 'Create an event to start tracking attendance.', 'bi-calendar-plus');
     return;
   }
+
+  const today = new Date().toISOString().slice(0, 10);
+
   tbody.innerHTML = '';
   events.forEach(event => {
     const type = event.type || 'minor';
     const mandatory = event.mandatory;
-    const recurring = event.recurring;
+
+    // Determine event status
+    const status = event.date < today ? 'Past' :
+                   event.date === today ? 'Active' : 'Upcoming';
+    const statusClass = status === 'Active' ? 'bg-success text-white' :
+                        status === 'Upcoming' ? 'bg-primary text-white' : 'bg-secondary text-white';
+
+    const attendanceType = event.attendanceType || 'single';
+    const attendanceLabel = attendanceType === 'in_out' ? '2 Scans' :
+                           attendanceType === 'four_point' ? '4 Scans' : '1 Scan';
+    const attendanceBadgeClass = attendanceType === 'single' ? 'bg-info' :
+                                 attendanceType === 'in_out' ? 'bg-warning' : 'bg-primary';
+
     const row = document.createElement('tr');
     row.innerHTML = `
-      <td>${escapeHtml(event.name)}</td>
+      <td><strong>${escapeHtml(event.name)}</strong></td>
       <td>${formatDate(event.date)}</td>
       <td>${escapeHtml(event.time)}</td>
       <td>${escapeHtml(event.location)}</td>
-      <td>
-        <div class="event-badges">
-          <span class="event-type-badge ${safeToken(type, ['major', 'minor'])}"><i class="bi bi-${type === 'major' ? 'star' : 'circle'}"></i> ${escapeHtml(type)}</span>
-          <span class="mandatory-badge ${mandatory ? 'yes' : 'no'}"><i class="bi bi-${mandatory ? 'exclamation-circle' : 'info-circle'}"></i> ${mandatory ? 'Mandatory' : 'Optional'}</span>
-          ${recurring ? '<span class="recurring-badge"><i class="bi bi-arrow-repeat"></i> Every ' + escapeHtml(recurring.day) + '</span>' : ''}
-        </div>
-      </td>
+      <td><span class="event-type-badge ${safeToken(type, ['major', 'minor'])}"><i class="bi bi-${type === 'major' ? 'star' : 'circle'}"></i> ${escapeHtml(type)}</span></td>
+      <td><span class="badge ${attendanceBadgeClass}">${attendanceLabel}</span></td>
+      <td><span class="badge ${statusClass}">${status}</span></td>
       <td class="text-end">
-        <button class="btn btn-sm btn-outline-secondary me-1" onclick="editEvent('${escapeHtml(event.id)}')">Edit</button>
-        <button class="btn btn-sm btn-outline-danger" onclick="deleteEvent('${escapeHtml(event.id)}')">Delete</button>
+        <div class="table-actions">
+          <button class="btn btn-sm btn-outline-secondary me-1" onclick="editEvent('${escapeHtml(event.id)}')"><i class="bi bi-pencil"></i> Edit</button>
+          <button class="btn btn-sm btn-outline-danger" onclick="deleteEvent('${escapeHtml(event.id)}')"><i class="bi bi-trash"></i> Delete</button>
+        </div>
       </td>
     `;
     tbody.appendChild(row);
@@ -404,10 +414,20 @@ function removeEventFromLocalState(eventId) {
 }
 
 async function deleteEvent(eventId) {
-  if (!confirm('Are you sure you want to delete this event?')) return;
   const events = getEvents();
-  const attendance = getAttendance();
   const target = events.find(e => sameId(e.id, eventId));
+  const eventName = target ? target.name : 'this event';
+  const result = await ConsequenceModal.open({
+    title: 'Delete ' + escapeHtml(eventName) + '?',
+    warning: 'This event will be permanently removed. Events that already have attendance or correction records cannot be deleted.',
+    reversibility: 'This cannot be undone.',
+    requireReason: true,
+    reasonLabel: 'Reason for deletion (required)',
+    confirmLabel: 'Delete event',
+    tone: 'danger'
+  });
+  if (!result.confirmed) return;
+  const attendance = getAttendance();
   const id = target ? target.id : eventId;
   const pending = syncEventDeleteToServer(id);
 
@@ -454,26 +474,6 @@ async function deleteEvent(eventId) {
 
   showToast('success', 'Event deleted.');
   loadEventsTable();
-}
-
-/**
- * Push a newly created event to the backend and adopt the row the server
- * returns, so its id is the database id and later edits/deletes line up.
- *
- * Runs only in backend mode; a failure is reported but the local event is
- * left in place, because dropping it would lose what the officer typed.
- */
-function syncEventToServer(event) {
-  if (!isApiEnabled()) return;
-  api.createEvent(event)
-    .then((saved) => {
-      const all = getEvents().map((e) => (sameId(e.id, event.id) ? Object.assign({}, e, saved) : e));
-      setEvents(all);
-      loadEventsTable();
-    })
-    .catch((err) => {
-      showToast('error', 'Event saved locally only — the server rejected it: ' + err.message);
-    });
 }
 
 /**

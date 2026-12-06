@@ -81,7 +81,6 @@
           <h1>Everything in view.</h1>
           <p class="intro-copy">Manage students, events, sanctions, and reports from one workspace.</p>
           <div class="compliance-bar">
-            <span class="compliance-badge"><i class="bi bi-file-earmark-lock"></i> RA 10172 compliant</span>
           </div>
         </div>
       </section>
@@ -373,7 +372,7 @@
         activities.sort(function (a, b) { return b.sortKey.localeCompare(a.sortKey); });
 
         if (!activities.length) {
-          container.innerHTML = '<div style="padding:24px 20px;text-align:center;color:var(--color-text-muted);font-size:.78rem"><i class="bi bi-clock-history" style="font-size:1.4rem;display:block;margin-bottom:6px"></i>No recent activity</div>';
+          container.innerHTML = '<div class="activity-empty"><i class="bi bi-clock-history"></i>No recent activity</div>';
           return;
         }
 

@@ -76,6 +76,10 @@ header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: DENY');
 header('Referrer-Policy: strict-origin-when-cross-origin');
 header('Permissions-Policy: camera=(self), microphone=()');
+
+// Refuse anything but same-origin resources. These endpoints return JSON, so
+// no inline script or style is ever needed here.
+header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none';");
 // These responses carry PII, QR tokens and face photos; never let a browser
 // or proxy keep a copy on disk.
 header('Cache-Control: no-store');
@@ -85,6 +89,33 @@ if (!is_file($configFile)) {
     Response::fail('config_missing', 'config/config.php is missing.', 500);
 }
 $config = require $configFile;
+
+// Enforce HTTPS in production mode. A plain-HTTP API hands session cookies,
+// QR tokens and face photos to anyone on the network path.
+$environment = ($config['app']['env'] ?? 'development');
+if ($environment === 'production') {
+    // X-Forwarded-Proto is set by the client, so honouring it unconditionally
+    // let anyone claim HTTPS and skip this check. It counts only when the
+    // request came from a reverse proxy listed in app.trusted_proxies.
+    $remoteAddress = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+    $forwardedByProxy = false;
+    foreach ((array) ($config['app']['trusted_proxies'] ?? []) as $trustedProxy) {
+        if (is_string($trustedProxy) && $trustedProxy !== '' && hash_equals($trustedProxy, $remoteAddress)) {
+            $forwardedByProxy = true;
+            break;
+        }
+    }
+
+    $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || ($forwardedByProxy
+            && !empty($_SERVER['HTTP_X_FORWARDED_PROTO'])
+            && strtolower((string) $_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https')
+        || (!empty($_SERVER['SERVER_PORT']) && (int) $_SERVER['SERVER_PORT'] === 443);
+
+    if (!$isHttps) {
+        Response::fail('https_required', 'This API requires HTTPS in production mode.', 426);
+    }
+}
 
 // Security-critical settings must not still hold a public development
 // default. A missing environment variable would otherwise leave the
@@ -117,20 +148,31 @@ if (in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['POST', 'PUT', 'PATCH', 'DELE
     }
 }
 
-if (($config['cors']['dev_allow_cors'] ?? false) === true) {
+if ($devCors) {
+    // Echoed only for an allowed origin, but always varied: a cached preflight
+    // must not be reused for a different origin.
+    header('Vary: Origin');
     $origin = (string) ($_SERVER['HTTP_ORIGIN'] ?? '');
     if ($origin !== '' && attendly_origin_allowed($origin, $allowedOrigins, true)) {
         header('Access-Control-Allow-Origin: ' . $origin);
         header('Access-Control-Allow-Credentials: true');
-        header('Vary: Origin');
     }
-    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'OPTIONS') {
+}
+
+// A preflight is answered here, before the route table. OPTIONS is not a
+// business verb, so letting it fall through answers 405 method_not_allowed
+// and the browser never sends the request it was asking about.
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'OPTIONS') {
+    if ($devCors) {
         header('Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS');
-        header('Access-Control-Allow-Headers: Content-Type, X-Requested-With');
+        // X-CSRF-Token has to be listed here or the browser blocks every
+        // authenticated write after the preflight, fingerprint enrollment
+        // included, while the server itself would have accepted the request.
+        header('Access-Control-Allow-Headers: Content-Type, X-Requested-With, X-CSRF-Token');
         header('Access-Control-Max-Age: 86400');
-        http_response_code(204);
-        exit;
     }
+    http_response_code(204);
+    exit;
 }
 
 // ── Route table ───────────────────────────────────────────────────

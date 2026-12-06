@@ -48,9 +48,9 @@
   // the same three schools the seed data and ProgramCatalog use, so the local
   // and server paths agree.
   var DEPARTMENT_OPTIONS = [
-    { value: 'School of Computer Studies', label: 'School of Computer Studies' },
+    { value: 'School of Computing Studies', label: 'School of Computing Studies' },
     { value: 'School of Nursing', label: 'School of Nursing' },
-    { value: 'School of Business Management', label: 'School of Business Management' },
+    { value: 'School of Business and Management', label: 'School of Business and Management' },
   ];
 
   function valueOf(id) {
@@ -125,7 +125,7 @@
   }
 
   function populateDepartmentSelect() {
-    var select = byId('reportDepartment');
+    var select = byId('reportSchool') || byId('reportDepartment');
     if (!select) return;
     var selected = select.value;
     var taxonomy = getStudentOrgTaxonomy();
@@ -193,7 +193,7 @@
   }
 
   function populateSanctionDepartmentSelect() {
-    var select = byId('sanctionDepartmentFilter');
+    var select = byId('sanctionSchoolFilter') || byId('sanctionDepartmentFilter');
     if (!select) return;
     var selected = select.value;
     // Prefer the database taxonomy when the backend has served one; fall back
@@ -314,7 +314,7 @@
       var student = userMap.get(String(record.studentId)) || {};
       var event = eventMap.get(String(record.eventId)) || {};
       var org = normalizeStudentOrg(student);
-      var status = String(record.status || 'present').toLowerCase();
+      var status = String(record.status || '').toLowerCase();
       var checkOut = checkOutLabel(record);
       return {
         id: record.id,
@@ -338,13 +338,14 @@
         checkInTime: record.date && record.time ? record.date + ' ' + record.time : null,
         checkOutTimeLabel: checkOut || null,
         status: status,
-        statusLabel: status === 'late' ? 'Late' : 'Present'
+        statusLabel: StatusBadge.label('attendance', status, 'admin')
       };
     });
   }
 
   var DEPARTMENT_ACRONYMS = {
     'School of Computer Studies': 'SCS',
+    'School of Computing Studies': 'SCS',
     'School of Nursing': 'SON',
     'School of Business Management': 'SBM'
   };
@@ -661,9 +662,8 @@
       meta.push(attendeeCount + ' attendee' + (attendeeCount === 1 ? '' : 's'));
 
       var rows = group.rows.map(function (row, index) {
-        var status = String(rowValue(row, 'status', 'present')).toLowerCase();
-        var statusLabel = rowValue(row, 'statusLabel', status === 'late' ? 'Late' : 'Present');
-        var badge = status === 'late' ? 'bg-warning text-dark' : 'bg-success';
+        var status = String(rowValue(row, 'status', '')).toLowerCase();
+        var badge = StatusBadge.render('attendance', status, 'admin');
         var year = row.yearLevel ? getStudentYearLabel(row.yearLevel) : '—';
         return '<tr>' +
           '<td>' + (index + 1) + '</td>' +
@@ -674,7 +674,7 @@
           '<td>' + escapeHtml(year) + '</td>' +
           '<td>' + escapeHtml(rowValue(row, 'time', '—')) + '</td>' +
           '<td>' + escapeHtml(rowValue(row, 'checkOutTimeLabel', '—')) + '</td>' +
-          '<td><span class="badge ' + badge + '">' + escapeHtml(statusLabel) + '</span></td>' +
+          '<td>' + badge + '</td>' +
           '</tr>';
       }).join('');
 
@@ -1291,7 +1291,7 @@
   }
 
   function exportCsv() {
-    var headers = ['Student', 'Student ID', 'Department', 'Program', 'Year Level', 'Block', 'Event', 'Date', 'Check-in', 'Check-out', 'Status'];
+    var headers = ['Student', 'Student ID', 'School', 'Program', 'Year Level', 'Event', 'Date', 'Check-in', 'Check-out', 'Status'];
     var rows = state.rows.map(function (row) {
       return [
         rowValue(row, 'studentName', ''),
@@ -1447,7 +1447,7 @@
 
   function exportSanctionCsv() {
     var events = state.sanctionEvents || [];
-    var headers = ['Student ID', 'Name', 'Block'];
+    var headers = ['Student ID', 'Name'];
 
     events.forEach(function (event) {
       var name = event.name || 'Event';

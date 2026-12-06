@@ -259,12 +259,15 @@ function initAdminManageOfficers() {
         ['officerLastName', lastName, 'Please enter the officer\'s last name.'],
         ['officerEmail', email, 'Please enter a valid email address.'],
         ['officerPosition', position, 'Please enter the officer\'s position.'],
-        ['officerPassword', password, 'Temporary password must be at least 8 characters.']
+        ['officerPassword', password, 'Temporary password must be at least 10 characters with upper and lower case, a number and a symbol.']
       ];
       var firstInvalid = null;
       requiredFields.forEach(function (entry) {
         var field = document.getElementById(entry[0]);
-        var valid = entry[1].length > 0 && (entry[0] !== 'officerPassword' || entry[1].length >= 8);
+        var officerPasswordOk = typeof isStrongPassword === 'function'
+          ? isStrongPassword(entry[1])
+          : (entry[1].length >= 10 && /[a-z]/.test(entry[1]) && /[A-Z]/.test(entry[1]) && /[0-9]/.test(entry[1]) && /[^A-Za-z0-9]/.test(entry[1]));
+        var valid = entry[1].length > 0 && (entry[0] !== 'officerPassword' || officerPasswordOk);
         if (!valid) {
           if (typeof setInlineFieldError === 'function') setInlineFieldError(field, entry[2]);
           firstInvalid = firstInvalid || field;
@@ -350,8 +353,20 @@ function approveOfficer(id) {
   changeOfficerStatus(id, 'active', 'Officer approved.');
 }
 
-function deactivateOfficer(id) {
-  if (!confirm('Deactivate this officer? They will be unable to log in.')) return;
+async function deactivateOfficer(id) {
+  var officers = getUsers().filter(function (u) { return u.role === 'ssc-officer'; });
+  var officer = officers.find(function (o) { return sameId(o.id, id); });
+  var officerName = officer ? officer.name : 'this officer';
+  var result = await ConsequenceModal.open({
+    title: 'Deactivate ' + escapeHtml(officerName) + '?',
+    warning: 'This will deactivate the officer\'s account. They will not be able to sign in until reactivated.',
+    reversibility: 'You can reactivate this account at any time. No records are deleted.',
+    requireReason: true,
+    reasonLabel: 'Reason for deactivation (required)',
+    confirmLabel: 'Deactivate officer',
+    tone: 'danger'
+  });
+  if (!result.confirmed) return;
   changeOfficerStatus(id, 'inactive', 'Officer deactivated.');
 }
 
@@ -372,12 +387,12 @@ function initAdminManageStudents() {
   initGroupedStudentList({
     tbodyId: 'studentTableBody',
     countId: 'studentCount',
-    departmentFilterId: 'filterDepartment',
+    departmentFilterId: 'filterSchool',
     courseFilterId: 'filterCourse',
     yearFilterId: 'filterYear',
     fingerprintEnrollmentFilterId: 'filterFingerprintEnrollment',
     searchId: 'studentSearch',
-    colspan: 7,
+    colspan: 6,
     filter: function (student) {
       return normalizedAccountStatus(student.status) !== 'pending';
     },
@@ -389,7 +404,7 @@ function initAdminManageStudents() {
         '<td>' + escapeHtml(student.studentIdNumber || '—') + '</td>' +
         '<td>' + escapeHtml(student.email) + '</td>' +
         '<td>' + yearBadge(student) + '</td>' +
-        '<td>' + escapeHtml(student.block || '—') + '</td>' +
+        
         '<td>' + accountStatusBadge(status) +
           '<div class="small mt-1 ' + (fingerprintsComplete ? 'text-success' : 'text-warning fw-semibold') + '">' +
             '<i class="bi bi-fingerprint"></i> ' +
@@ -419,7 +434,7 @@ function loadPendingRegistrations() {
   var refreshBtn = document.getElementById('refreshPendingRegistrations');
   var requestId = ++pendingRegistrationsRequest;
 
-  tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">Loading pending registrations…</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">Loading pending registrations…</td></tr>';
   if (refreshBtn) refreshBtn.disabled = true;
 
   api.listUsers('pending', 'student').then(function (students) {
@@ -427,19 +442,29 @@ function loadPendingRegistrations() {
     mergeCachedUsers(students);
     if (countEl) countEl.textContent = students.length;
     if (!students.length) {
-      tbody.innerHTML = emptyTableRow(5, 'No pending registrations', 'New student sign-ups will appear here.', 'bi-person-check');
+      tbody.innerHTML = emptyTableRow(6, 'No pending registrations', 'New student sign-ups will appear here.', 'bi-person-check');
       return;
     }
     tbody.innerHTML = students.map(function (student) {
       var detail = [student.program, student.yearLevel ? getStudentYearLabel(student.yearLevel) : '']
         .filter(function (part) { return !!part; }).join(' · ');
+      var verified = student.emailVerified === true;
+      // Approval stays disabled until the OTP has been entered. The server
+      // enforces the same rule, so a bypassed click still cannot activate an
+      // unverified account.
+      var approveButton = verified
+        ?           '<button class="btn btn-sm btn-success me-2" type="button" onclick="approvePendingStudent(\'' + escapeHtml(student.id) + '\')"><i class="bi bi-check-lg"></i> Approve</button>'
+        :           '<button class="btn btn-sm btn-success me-2" type="button" disabled title="Email not verified yet" aria-label="Approve disabled: email not verified yet"><i class="bi bi-check-lg"></i> Approve</button>';
       return '<tr>' +
         '<td>' + escapeHtml(student.name) + '</td>' +
         '<td>' + escapeHtml(student.studentIdNumber || '—') + '</td>' +
-        '<td>' + escapeHtml(student.email) + '</td>' +
+        '<td title="' + escapeHtml(student.email) + '">' + escapeHtml(student.email) + '</td>' +
+        '<td>' + (verified
+          ? '<span class="badge bg-success-subtle text-success-emphasis border border-success-subtle"><i class="bi bi-patch-check"></i>Verified</span>'
+          : '<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle"><i class="bi bi-exclamation-circle"></i>Unverified</span>') + '</td>' +
         '<td>' + escapeHtml(detail || '—') + '</td>' +
         '<td>' +
-          '<button class="btn btn-sm btn-success me-1" onclick="approvePendingStudent(\'' + escapeHtml(student.id) + '\')"><i class="bi bi-check-lg"></i> Approve</button>' +
+          approveButton +
           '<button class="btn btn-sm btn-outline-danger" onclick="rejectPendingStudent(\'' + escapeHtml(student.id) + '\')"><i class="bi bi-x-lg"></i> Reject</button>' +
         '</td>' +
         '</tr>';
@@ -447,7 +472,7 @@ function loadPendingRegistrations() {
   }).catch(function (error) {
     if (requestId !== pendingRegistrationsRequest) return;
     if (countEl) countEl.textContent = '—';
-    tbody.innerHTML = '<tr><td colspan="5" class="text-center text-danger py-4">' +
+    tbody.innerHTML = '<tr><td colspan="6" class="text-center text-danger py-4">' +
       escapeHtml(accountErrorMessage(error, 'Could not load pending registrations.')) + '</td></tr>';
   }).then(function () {
     if (requestId === pendingRegistrationsRequest && refreshBtn) refreshBtn.disabled = false;
@@ -458,8 +483,20 @@ function approvePendingStudent(id) {
   changeStudentStatus(id, 'active', 'Student registration approved.');
 }
 
-function rejectPendingStudent(id) {
-  if (!confirm('Reject this registration? The student account will be deactivated.')) return;
+async function rejectPendingStudent(id) {
+  var users = getUsers();
+  var student = users.find(function (u) { return sameId(u.id, id); });
+  var studentName = student ? student.name : 'this student';
+  var result = await ConsequenceModal.open({
+    title: 'Reject ' + escapeHtml(studentName) + '\'s registration?',
+    warning: 'This will deactivate the student\'s account. They will not be able to sign in until approved. No records are deleted.',
+    reversibility: 'You can approve this registration later from Manage Students.',
+    requireReason: true,
+    reasonLabel: 'Reason for rejection (required)',
+    confirmLabel: 'Reject registration',
+    tone: 'danger'
+  });
+  if (!result.confirmed) return;
   changeStudentStatus(id, 'inactive', 'Student registration rejected.');
 }
 
@@ -478,8 +515,20 @@ function changeStudentStatus(id, status, successMessage) {
   });
 }
 
-function deactivateStudent(id) {
-  if (!confirm('Deactivate this student? They will be unable to log in.')) return;
+async function deactivateStudent(id) {
+  var users = getUsers();
+  var student = users.find(function (u) { return sameId(u.id, id); });
+  var studentName = student ? student.name : 'this student';
+  var result = await ConsequenceModal.open({
+    title: 'Deactivate ' + escapeHtml(studentName) + '?',
+    warning: 'This will deactivate the student\'s account. They will not be able to sign in until reactivated. Their attendance records are preserved.',
+    reversibility: 'You can reactivate this account at any time. Attendance records are kept.',
+    requireReason: true,
+    reasonLabel: 'Reason for deactivation (required)',
+    confirmLabel: 'Deactivate student',
+    tone: 'danger'
+  });
+  if (!result.confirmed) return;
   changeStudentStatus(id, 'inactive', 'Student deactivated.');
 }
 
@@ -496,7 +545,7 @@ function editStudent(id) {
   document.getElementById('editStudentEmail').value = student.email;
   // Org selects (department → course cascade) for the current student.
   var org = normalizeStudentOrg(student);
-  initOrgModalSelects('editStudentDepartment', 'editStudentCourse', 'editStudentYear', {
+  initOrgModalSelects('editStudentSchool', 'editStudentCourse', 'editStudentYear', {
     department: org.department,
     course: org.course,
     yearLevel: org.yearLevel,
@@ -513,7 +562,7 @@ async function confirmEditStudent() {
   var users = getUsers();
   var idx = users.findIndex(function (u) { return sameId(u.id, id); });
   if (idx === -1) return;
-  var department = (document.getElementById('editStudentDepartment') || {}).value || '';
+  var department = (document.getElementById('editStudentSchool') || {}).value || '';
   var program = (document.getElementById('editStudentCourse') || {}).value || '';
   var yearLevel = (document.getElementById('editStudentYear') || {}).value || '';
   var org = normalizeStudentOrg({ department: department, program: program });
@@ -656,7 +705,7 @@ function initAttendanceCorrectionReview() {
         var proof = request.hasProof
           ? '<button class="btn btn-sm btn-outline-secondary correction-proof-btn" type="button" data-proof-id="' + request.id + '"><i class="bi bi-image" aria-hidden="true"></i> View proof</button>'
           : '<span class="correction-proof-missing"><i class="bi bi-image" aria-hidden="true"></i> No proof</span>';
-        return '<tr><td>' + escapeHtml(request.studentName) + '<small class="d-block text-muted">' + escapeHtml(request.studentIdNumber) + '</small></td><td>' + escapeHtml(request.eventName) + '<small class="d-block text-muted">' + escapeHtml(formatDate(request.eventDate)) + '</small></td><td>' + escapeHtml(String(request.requestedCheckInTime || '').replace('T', ' ').slice(0, 16)) + '<small class="d-block text-muted">Current: ' + escapeHtml(request.currentCheckInTime ? String(request.currentCheckInTime).slice(0, 16) : 'No record') + '</small></td><td>' + escapeHtml(request.reason) + '</td><td>' + proof + '</td><td><span class="badge bg-' + (request.status === 'approved' ? 'success' : request.status === 'denied' ? 'danger' : 'secondary') + '">' + escapeHtml(request.status) + '</span></td><td>' + actions + '</td></tr>';
+        return '<tr><td>' + escapeHtml(request.studentName) + '<small class="d-block text-muted">' + escapeHtml(request.studentIdNumber) + '</small></td><td>' + escapeHtml(request.eventName) + '<small class="d-block text-muted">' + escapeHtml(formatDate(request.eventDate)) + '</small></td><td>' + escapeHtml(String(request.requestedCheckInTime || '').replace('T', ' ').slice(0, 16)) + '<small class="d-block text-muted">Current: ' + escapeHtml(request.currentCheckInTime ? String(request.currentCheckInTime).slice(0, 16) : 'No record') + '</small></td><td>' + escapeHtml(request.reason) + '</td><td>' + proof + '</td><td>' + StatusBadge.render('correction', request.status, 'admin') + '</td><td>' + actions + '</td></tr>';
       }).join('') : emptyTableRow(7, 'No correction requests', 'Student requests will appear here.', 'bi-clock-history');
     } catch (error) { tbody.innerHTML = '<tr><td colspan="7" class="text-danger">' + escapeHtml(error.message || 'Could not load requests.') + '</td></tr>'; }
   }
@@ -696,7 +745,7 @@ function loadEventsTable() {
   var tbody = document.getElementById('eventTableBody');
   var empty = document.getElementById('eventsTableEmpty');
   if (!tbody) return;
-  tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">Loading events...</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-4">Loading events...</td></tr>';
 
   var events = getEvents();
   if (!events || !events.length) {
@@ -706,6 +755,8 @@ function loadEventsTable() {
   }
   if (empty) empty.style.display = 'none';
 
+  var today = new Date().toISOString().slice(0, 10);
+
   tbody.innerHTML = events.map(function (ev) {
     var typeLabel = ev.type === 'major' ? 'Major' : 'Minor';
     var mandatoryLabel = ev.mandatory ? 'Mandatory' : 'Optional';
@@ -713,21 +764,25 @@ function loadEventsTable() {
     if (ev.attendanceType === 'in_out') attendanceLabel = '2 Scans';
     else if (ev.attendanceType === 'four_point') attendanceLabel = '4 Scans';
 
+    // Determine event status
+    var status = ev.date < today ? 'Past' :
+                 ev.date === today ? 'Active' : 'Upcoming';
+    var statusClass = status === 'Active' ? 'bg-success text-white' :
+                      status === 'Upcoming' ? 'bg-primary text-white' : 'bg-secondary text-white';
+
     return '<tr>' +
       '<td><strong>' + escapeHtml(ev.name) + '</strong></td>' +
       '<td>' + formatDate(ev.date) + '</td>' +
       '<td>' + (ev.time || '--:--') + '</td>' +
       '<td>' + escapeHtml(ev.location || 'TBA') + '</td>' +
-      '<td>' +
-        '<div class="event-badges">' +
-          '<span class="event-type-badge ' + ev.type + '">' + typeLabel + '</span>' +
-          '<span class="mandatory-badge ' + (ev.mandatory ? 'yes' : 'no') + '">' + mandatoryLabel + '</span>' +
-          '<span class="badge bg-' + (ev.attendanceType === 'single' ? 'info' : ev.attendanceType === 'in_out' ? 'warning' : 'primary') + '">' + attendanceLabel + '</span>' +
-        '</div>' +
-      '</td>' +
+      '<td><span class="event-type-badge ' + ev.type + '">' + typeLabel + '</span></td>' +
+      '<td><span class="badge bg-' + (ev.attendanceType === 'single' ? 'info' : ev.attendanceType === 'in_out' ? 'warning' : 'primary') + '">' + attendanceLabel + '</span></td>' +
+      '<td><span class="badge ' + statusClass + '">' + status + '</span></td>' +
       '<td class="text-end">' +
-        '<button class="btn btn-sm btn-outline-secondary me-1" onclick="editEvent(' + ev.id + ')"><i class="bi bi-pencil"></i> Edit</button>' +
-        '<button class="btn btn-sm btn-outline-danger" onclick="deleteEvent(' + ev.id + ')"><i class="bi bi-trash"></i> Delete</button>' +
+        '<div class="table-actions">' +
+          '<button class="btn btn-sm btn-outline-secondary me-1" onclick="editEvent(' + ev.id + ')"><i class="bi bi-pencil"></i> Edit</button>' +
+          '<button class="btn btn-sm btn-outline-danger" onclick="deleteEvent(' + ev.id + ')"><i class="bi bi-trash"></i> Delete</button>' +
+        '</div>' +
       '</td>' +
     '</tr>';
   }).join('');
@@ -936,11 +991,21 @@ window.editEvent = function(eventId) {
   modal.show();
 };
 
-window.deleteEvent = function(eventId) {
-  if (!confirm('Are you sure you want to delete this event?')) return;
+window.deleteEvent = async function(eventId) {
   const events = getEvents();
-  const attendance = getAttendance();
   const target = events.find(e => sameId(e.id, eventId));
+  const eventName = target ? target.name : 'this event';
+  var result = await ConsequenceModal.open({
+    title: 'Delete ' + escapeHtml(eventName) + '?',
+    warning: 'This event will be permanently removed. Events that already have attendance or correction records cannot be deleted.',
+    reversibility: 'This cannot be undone.',
+    requireReason: true,
+    reasonLabel: 'Reason for deletion (required)',
+    confirmLabel: 'Delete event',
+    tone: 'danger'
+  });
+  if (!result.confirmed) return;
+  const attendance = getAttendance();
   const id = target ? target.id : eventId;
 
   if (isApiEnabled()) {
@@ -1040,7 +1105,14 @@ async function copyStationUrl(id) {
 }
 
 async function deleteStation(id) {
-  if (!confirm('Remove this kiosk station?')) return;
+  var result = await ConsequenceModal.open({
+    title: 'Remove this kiosk station?',
+    reversibility: 'This cannot be undone. The station stops accepting check-ins immediately.',
+    requireReason: true,
+    reasonLabel: 'Reason for removal (required)',
+    confirmLabel: 'Remove station'
+  });
+  if (!result.confirmed) return;
   try {
     await api.deleteStation(id);
     await loadKioskStations();

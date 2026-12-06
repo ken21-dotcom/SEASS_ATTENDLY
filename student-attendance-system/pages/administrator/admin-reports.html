@@ -11,6 +11,7 @@
   <link href="../../css/styles.css" rel="stylesheet">
   <link href="../../css/dark-style.css" rel="stylesheet">
   <link href="../../css/reports.css?v=20261111c" rel="stylesheet">
+  <link href="../../css/components.css" rel="stylesheet">
 </head>
 <body class="role-dashboard-page">
   <a href="#main-content" class="visually-hidden focusable">Skip to main content</a>
@@ -53,19 +54,14 @@
             <h2 class="visually-hidden" id="attendanceReportHeading">Attendance report</h2>
 
             <div class="report-filters" id="reportFilters" role="group" aria-label="Attendance report filters">
-              <div class="report-filter-actions">
-                <button class="btn btn-primary" id="generateReportBtn" type="button"><i class="bi bi-funnel"></i> Generate Report</button>
-                <button class="btn btn-outline-secondary" id="printReportBtn" type="button"><i class="bi bi-printer"></i> Print Report</button>
-                <button class="btn btn-outline-success" id="exportExcelBtn" type="button"><i class="bi bi-file-earmark-spreadsheet"></i> Export CSV</button>
-              </div>
               <div class="report-filter-fields">
                 <div class="report-filter-field">
                   <label class="form-label" for="reportEvent">Event</label>
                   <select class="form-select" id="reportEvent"></select>
                 </div>
                 <div class="report-filter-field">
-                  <label class="form-label" for="reportDepartment">Department</label>
-                  <select class="form-select" id="reportDepartment"></select>
+                  <label class="form-label" for="reportSchool">School</label>
+                  <select class="form-select" id="reportSchool"></select>
                 </div>
                 <div class="report-filter-field">
                   <label class="form-label" for="reportProgram">Course / Program</label>
@@ -85,6 +81,11 @@
                   </select>
                 </div>
               </div>
+              <div class="report-filter-actions">
+                <button class="btn btn-primary" id="generateReportBtn" type="button"><i class="bi bi-funnel"></i> Generate Report</button>
+                <button class="btn btn-outline-secondary" id="printReportBtn" type="button"><i class="bi bi-printer"></i> Print Report</button>
+                <button class="btn btn-outline-success" id="exportExcelBtn" type="button"><i class="bi bi-file-earmark-spreadsheet"></i> Export CSV</button>
+              </div>
             </div>
 
             <div class="attendance-summary" id="attendanceSummaryView">
@@ -98,7 +99,7 @@
                     <tr>
                       <th scope="col">Student</th>
                       <th scope="col">Student ID</th>
-                      <th scope="col">Department</th>
+                      <th scope="col">School</th>
                       <th scope="col">Program</th>
                       <th scope="col">Year Level</th>
                       <th scope="col">Event</th>
@@ -155,9 +156,9 @@
                       <option value="Summer">Summer</option>
                     </select>
                   </div>
-                  <div class="sanction-filter-field sanction-department-field">
-                    <label class="form-label" for="sanctionDepartmentFilter">Department</label>
-                    <select class="form-select" id="sanctionDepartmentFilter"></select>
+                  <div class="sanction-filter-field sanction-school-field">
+                    <label class="form-label" for="sanctionSchoolFilter">School</label>
+                    <select class="form-select" id="sanctionSchoolFilter"></select>
                   </div>
                   <div class="sanction-filter-field sanction-program-field">
                     <label class="form-label" for="sanctionProgramFilter">Program</label>
@@ -241,7 +242,9 @@
   <script src="../../js/auth.js"></script>
   <script src="../../js/ui.js"></script>
   <script src="../../js/vendor/xlsx.full.min.js"></script>
+  <script src="../../js/components/status-badge.js"></script>
   <script src="../../js/reports.js?v=20261111b"></script>
+  <script src="../../js/components/consequence-modal.js"></script>
   <script src="../../js/administrator-panel.js"></script>
 
 

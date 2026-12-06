@@ -1,6 +1,6 @@
 <?php
 /**
- * ATTENDLY — Session Authentication
+ * ATTENDLY - Session Authentication
  *
  * Passwords are verified with password_verify() against the bcrypt hash
  * stored in users.password_hash. Plaintext is never logged, compared
@@ -17,9 +17,12 @@ namespace Attendly;
 use PDO;
 
 require_once __DIR__ . '/../config/session.php';
+require_once __DIR__ . '/LoginThrottle.php';
 
 final class Auth
 {
+    private ?LoginThrottle $throttle = null;
+
     public function __construct(private PDO $db)
     {
     }
@@ -31,7 +34,12 @@ final class Auth
      */
     public function login(string $email, string $password): array
     {
+        $this->throttle ??= new LoginThrottle($this->db);
         $email = strtolower(trim($email));
+
+        // Progressive lockout: checked before any lookup or password work and
+        // applied whether or not the account exists, so it reveals nothing new.
+        $this->throttle->assertNotLocked($email);
         $stmt = $this->db->prepare(
             'SELECT id, public_id, role, email, display_name, password_hash, status, must_change_password
              FROM users WHERE LOWER(email) = :email LIMIT 1'
@@ -46,8 +54,12 @@ final class Auth
         $hash = $user['password_hash'] ?? '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi.';
 
         if (!password_verify($password, $hash) || $user === false) {
+            $this->throttle->recordFailure($email);
             Response::fail('invalid_credentials', 'Invalid email or password.', 401);
         }
+
+        // Correct password: reset the progressive counter before status checks.
+        $this->throttle->clear($email);
 
         $status = (string) ($user['status'] ?? '');
 
@@ -66,10 +78,33 @@ final class Auth
         init_session();
         regenerate_session();
 
-        // Officers stay out until an administrator approves them.
-        if ($user['role'] === 'ssc_officer' && !$this->officerApproved((int) $user['id'])) {
-            Response::fail('officer_pending', 'Your officer account is awaiting administrator approval.', 403);
+        // Officers (ssc_officer, psits_officer) need admin approval.
+        // Staff roles (dsa_staff, scs_staff) are active immediately.
+        if (in_array($user['role'], ['ssc_officer', 'psits_officer'], true)) {
+            $officerStatus = $this->officerStatus((int) $user['id']);
+            if ($officerStatus === 'pending') {
+                Response::fail(
+                    'officer_pending',
+                    'Your account is pending approval - check back soon.',
+                    403
+                );
+            }
+            if ($officerStatus === 'rejected') {
+                Response::fail(
+                    'officer_rejected',
+                    'Your account has been rejected - contact the administrator.',
+                    403
+                );
+            }
+            if ($officerStatus !== 'approved') {
+                Response::fail(
+                    'officer_deactivated',
+                    'Your account has been deactivated - contact the administrator.',
+                    403
+                );
+            }
         }
+
 
         $safe = $this->safeUser($user);
 
@@ -215,14 +250,75 @@ final class Auth
         ]);
     }
 
-    private function officerApproved(int $userId): bool
-    {
-        $stmt = $this->db->prepare(
-            'SELECT status FROM ssc_officers WHERE user_id = :uid LIMIT 1'
-        );
-        $stmt->execute(['uid' => $userId]);
-        return $stmt->fetchColumn() === 'approved';
+    private function officerStatus(int $userId): ?string
+        {
+            $stmt = $this->db->prepare(
+                'SELECT status FROM ssc_officers WHERE user_id = :uid LIMIT 1'
+            );
+            $stmt->execute(['uid' => $userId]);
+            $status = $stmt->fetchColumn();
+            return $status === false ? null : (string) $status;
+        }
+
+  /**
+   * Generate SQL scope condition for a user's role and school/program limits.
+   * Returns [condition, params] for prepared statements.
+   */
+  public function scopeFor(array $user, string $resourceType): array {
+    $role = $user['role'] ?? '';
+    $school = $user['scope_school'] ?? null;
+    $program = $user['scope_program'] ?? null;
+
+    switch ($resourceType) {
+      case 'students':
+        return match($role) {
+          'administrator', 'dsa_staff' => ['condition' => '1=1', 'params' => []],
+          'scs_staff' => ['condition' => 's.school = :scope_school', 'params' => ['scope_school' => $school]],
+          'ssc_officer' => ['condition' => '1=1', 'params' => []],
+          'psits_officer' => ['condition' => 's.program = :scope_program', 'params' => ['scope_program' => $program]],
+          'student' => ['condition' => 's.user_id = :self_user_id', 'params' => ['self_user_id' => $user['id']]],
+          default => ['condition' => '0=1', 'params' => []]
+        };
+      case 'events':
+        return match($role) {
+          'administrator', 'dsa_staff' => ['condition' => '1=1', 'params' => []],
+          'scs_staff' => ['condition' => '(e.target_school = :scope_school OR e.target_school IS NULL)', 'params' => ['scope_school' => $school]],
+          'ssc_officer' => ['condition' => '1=1', 'params' => []],
+          'psits_officer' => ['condition' => '(e.target_school = :scope_school OR e.target_school IS NULL)', 'params' => ['scope_school' => $school]],
+          'student' => ['condition' => '1=1', 'params' => []],
+          default => ['condition' => '0=1', 'params' => []]
+        };
+      case 'attendance':
+        return match($role) {
+          'administrator', 'dsa_staff' => ['condition' => '1=1', 'params' => []],
+          'scs_staff' => ['condition' => 's.school = :scope_school', 'params' => ['scope_school' => $school]],
+          'ssc_officer' => ['condition' => '1=1', 'params' => []],
+          'psits_officer' => ['condition' => 's.program = :scope_program', 'params' => ['scope_program' => $program]],
+          'student' => ['condition' => 'ar.student_id = :self_id', 'params' => ['self_id' => $user['id']]],
+          default => ['condition' => '0=1', 'params' => []]
+        };
+      case 'corrections':
+        return match($role) {
+          'administrator', 'dsa_staff' => ['condition' => '1=1', 'params' => []],
+          'scs_staff' => ['condition' => 's.school = :scope_school', 'params' => ['scope_school' => $school]],
+          'ssc_officer' => ['condition' => '1=1', 'params' => []],
+          'psits_officer' => ['condition' => 's.program = :scope_program', 'params' => ['scope_program' => $program]],
+          'student' => ['condition' => 'ac.student_id = :self_id', 'params' => ['self_id' => $user['id']]],
+          default => ['condition' => '0=1', 'params' => []]
+        };
+      case 'reports':
+        return match($role) {
+          'administrator', 'dsa_staff' => ['condition' => '1=1', 'params' => []],
+          'scs_staff' => ['condition' => 's.school = :scope_school', 'params' => ['scope_school' => $school]],
+          'ssc_officer' => ['condition' => '1=1', 'params' => []],
+          'psits_officer' => ['condition' => 's.program = :scope_program', 'params' => ['scope_program' => $program]],
+          'student' => ['condition' => '0=1', 'params' => []],
+          default => ['condition' => '0=1', 'params' => []]
+        };
+      default:
+        return ['condition' => '0=1', 'params' => []];
     }
+  }
 
     /**
      * Best-effort human name; falls back to the account email.
@@ -254,9 +350,12 @@ final class Auth
     public static function clientRole(string $dbRole): string
     {
         return match ($dbRole) {
-            'administrator' => 'admin',
-            'ssc_officer'  => 'ssc-officer',
-            default         => $dbRole,
+            'administrator'  => 'admin',
+            'ssc_officer'    => 'ssc-officer',
+            'dsa_staff'      => 'dsa-staff',
+            'scs_staff'      => 'scs-staff',
+            'psits_officer'  => 'psits-officer',
+            default          => $dbRole,
         };
     }
 
@@ -266,9 +365,12 @@ final class Auth
     public static function dbRole(string $clientRole): string
     {
         return match ($clientRole) {
-            'admin'       => 'administrator',
-            'ssc-officer' => 'ssc_officer',
-            default       => $clientRole,
+            'admin'          => 'administrator',
+            'ssc-officer'    => 'ssc_officer',
+            'dsa-staff'      => 'dsa_staff',
+            'scs-staff'      => 'scs_staff',
+            'psits-officer'  => 'psits_officer',
+            default          => $clientRole,
         };
     }
 

@@ -123,7 +123,11 @@
   const actionWord = (mode) => (mode === 'out' ? 'check-out' : 'check-in');
   const actionTitle = (mode) => (mode === 'out' ? 'Check-out' : 'Check-in');
 
-  function checkoutWindow(event) {
+  /** A four-scan event runs all four scans inside the event itself. */
+  const isFourPointEvent = (event) => Boolean(event) && event.attendanceType === 'four_point';
+
+  /** The event's own span in epoch ms, with an end past midnight normalised. */
+  function eventSpan(event) {
     const start = parseEventDateTime(event.date, event.time);
     const hasEnd = typeof event.endTime === 'string' && event.endTime !== '';
     let end = hasEnd ? parseEventDateTime(event.date, event.endTime) : start;
@@ -131,6 +135,11 @@
     if (hasEnd && end.getTime() <= start.getTime()) {
       end = new Date(end.getTime() + 24 * 60 * 60 * 1000);
     }
+    return { start: start.getTime(), end: end.getTime() };
+  }
+
+  function checkoutWindow(event) {
+    const span = eventSpan(event);
     const openValue = Number(event.checkoutOpenMinutes);
     const closeValue = Number(event.checkoutCloseMinutes);
     const open = Number.isFinite(openValue) && event.checkoutOpenMinutes != null
@@ -139,9 +148,12 @@
     const close = Number.isFinite(closeValue) && event.checkoutCloseMinutes != null
       ? Math.max(0, closeValue)
       : CHECKOUT_CLOSE_MINUTES;
+    // A four_point AM out happens mid-event, so its check-out opens with the
+    // event instead of an hour before the end. The server enforces the same
+    // event-span rule for every scan of a four_point event.
     return {
-      opensAt: end.getTime() - open * 60 * 1000,
-      closesAt: end.getTime() + close * 60 * 1000,
+      opensAt: isFourPointEvent(event) ? span.start - CHECKIN_EARLY_MS : span.end - open * 60 * 1000,
+      closesAt: span.end + close * 60 * 1000,
     };
   }
 
@@ -369,9 +381,34 @@
   async function hydrateKioskData() {
     // Sequential: these share one PHP session, and a 401 mid-run should
     // surface as one clean lock instead of three competing failures.
+    // Only active students: the station needs the people who can actually
+    // scan, not every account on record. Attendance is fetched per selected
+    // event by loadEventAttendance() instead of up front.
     setEvents(await api.listEvents());
-    setUsers(await api.listUsers());
-    setAttendance(await api.listAttendance());
+    setUsers(await api.listUsers('active'));
+  }
+
+  /**
+   * Attendance for the one event this station is recording. Hydrating the
+   * whole table on unlock was slow, and it still went stale the moment a
+   * second station scanned — the station only ever shows one event.
+   */
+  async function loadEventAttendance(eventId) {
+    if (eventId == null) {
+      setAttendance([]);
+      updateCounts();
+      renderTicker();
+      return;
+    }
+    try {
+      setAttendance(await api.listAttendance(eventId));
+    } catch (err) {
+      // A failed refresh must not blank the counters already on screen.
+      if (isSessionError(err)) throw err;
+      return;
+    }
+    updateCounts();
+    renderTicker();
   }
 
   async function loadHealthSettings() {
@@ -537,7 +574,12 @@
     }
     const start = parseEventDateTime(event.date, event.time);
     if (now.getTime() < start.getTime() - CHECKIN_EARLY_MS) return 'upcoming';
-    if (now.getTime() > start.getTime() + CHECKIN_WINDOW_MS) return 'closed';
+    // A four_point PM in comes after the check-in window closes, so the event
+    // span is what bounds it.
+    const closesAt = isFourPointEvent(event)
+      ? checkoutWindow(event).closesAt
+      : start.getTime() + CHECKIN_WINDOW_MS;
+    if (now.getTime() > closesAt) return 'closed';
     return 'live';
   }
 
@@ -597,7 +639,7 @@
     const now = new Date();
     const modeTitle = actionTitle(scanMode);
     const start = parseEventDateTime(event.date, event.time);
-    const window = scanMode === 'out' ? checkoutWindow(event) : null;
+    const window = scanMode === 'out' || isFourPointEvent(event) ? checkoutWindow(event) : null;
 
     if (phase === 'cancelled') {
       el.innerHTML = '<i class="bi bi-x-circle"></i> This event has been cancelled';
@@ -820,7 +862,7 @@
       'no-match',
       'Fingerprint not recognised',
       'This scan does not match a student with that ID.',
-      'Ask the SSC officer to enroll your fingerprint, or use manual entry.',
+      'Ask an administrator to enroll your fingerprint, or use manual entry.',
     ],
     'student_id_not_found': [
       'no-match',
@@ -832,19 +874,19 @@
       'no-match',
       'No fingerprints enrolled',
       'No fingerprint fingers are enrolled for this student ID.',
-      'Ask the SSC officer to enroll this student before scanning.',
+      'Ask an administrator to enroll this student before scanning.',
     ],
     'fingerprint_enrollment_incomplete': [
       'no-match',
       'Enrollment incomplete',
-      'Enrollment is not complete. Please see an officer to finish enrolling.',
+      'Enrollment is not complete. Please see an administrator to finish enrolling.',
       'Use the manual check-in option with a staff officer.',
     ],
     'fingerprint_already_enrolled': [
       'already',
       'Fingerprint already enrolled',
       'This fingerprint is already linked to another student.',
-      'Ask the SSC officer to check the enrollment.',
+      'Ask an administrator to check the enrollment.',
     ],
     'invalid_field': [
       'invalid-field',
@@ -921,7 +963,7 @@
     'not_eligible': [
       'no-event',
       'Not eligible',
-      'This event is not open to the student’s department.',
+      'This event is not open to the student’s school.',
       'Choose another event or ask the SSC officer.',
     ],
     'invalid_action': [
@@ -938,6 +980,36 @@
     const error = new Error(code);
     error.code = code;
     return error;
+  }
+
+  /**
+   * Deadline for a Web SDK call. The SDK talks to the local HID agent over a
+   * channel that can simply never answer — the agent is not running, the
+   * device is wedged, another app owns the reader. Without a deadline the
+   * kiosk waits forever on "Reading fingerprint" and the officer's only way
+   * out is a reload, so every call that can hang is raced against this.
+   */
+  const FINGERPRINT_SDK_TIMEOUT_MS = 15000;
+
+  function withSdkTimeout(promise, code, label) {
+    return new Promise(function (resolve, reject) {
+      const timer = setTimeout(function () {
+        const error = fingerprintError(code);
+        error.timeout = true;
+        error.message = `${label || 'The scanner'} did not respond within ${FINGERPRINT_SDK_TIMEOUT_MS / 1000} seconds.`;
+        reject(error);
+      }, FINGERPRINT_SDK_TIMEOUT_MS);
+      Promise.resolve(promise).then(
+        function (value) {
+          clearTimeout(timer);
+          resolve(value);
+        },
+        function (error) {
+          clearTimeout(timer);
+          reject(error);
+        }
+      );
+    });
   }
 
   function kioskSearchParams() {
@@ -1136,19 +1208,6 @@
     fingerprintFocusGuard = null;
   }
 
-  function fingerprintSampleSize(sample) {
-    const data = sample && sample.Data;
-    if (typeof data === 'string') return data.length;
-    if (data && typeof data.length === 'number') return data.length;
-    if (data && typeof data.byteLength === 'number') return data.byteLength;
-    return 0;
-  }
-
-  function fingerprintSampleFormatName(value) {
-    const formats = window.dp && window.dp.devices ? window.dp.devices.SampleFormat : null;
-    return formats && formats[value] ? formats[value] : String(value);
-  }
-
   function stopFingerprintAcquisition(reader) {
     const activeReader = reader || fingerprintReader;
     fingerprintAcquisitionActive = false;
@@ -1156,7 +1215,10 @@
     try {
       const stopping = activeReader.stopAcquisition();
       if (stopping && typeof stopping.then === 'function') {
-        return stopping.then(() => {}).catch(() => {});
+        // Bounded too: a stop that never settles would block every restart.
+        return withSdkTimeout(stopping, 'scanner_unavailable', 'Stopping the reader')
+          .then(() => {})
+          .catch(() => {});
       }
     } catch (error) {
       // Acquisition may never have started; nothing else to do.
@@ -1268,7 +1330,12 @@
     try {
       const starting = reader.startAcquisition(sampleFormat);
       if (starting && typeof starting.then === 'function') {
-        return starting.then(() => {
+        // A start that answers only after the deadline still leaves the reader
+        // scanning, so record it: the watchdog must not start a second run.
+        starting.then(() => {
+          if (fingerprintSessionActive) fingerprintAcquisitionActive = true;
+        }).catch(() => {});
+        return withSdkTimeout(starting, 'scanner_unavailable', 'Starting the fingerprint reader').then(() => {
           fingerprintAcquisitionActive = true;
           fingerprintWatchdogAttempts = 0;
           fingerprintLastStartAt = Date.now();
@@ -1337,12 +1404,6 @@
       clearTimeout(fingerprintCooldownTimer);
       fingerprintCooldownTimer = null;
     }
-  }
-
-  function fingerprintCaptureAllowed() {
-    if (busy) return false;
-    if (fingerprintCooldownTimer) return false;
-    return true;
   }
 
   /**
@@ -1414,8 +1475,13 @@
 
       let devices;
       try {
-        devices = await reader.enumerateDevices();
+        devices = await withSdkTimeout(
+          reader.enumerateDevices(),
+          'scanner_unavailable',
+          'Looking for the fingerprint reader'
+        );
       } catch (error) {
+        reportFingerprintStartError(error);
         throw fingerprintError('scanner_unavailable');
       }
       if (!Array.isArray(devices) || devices.length === 0) {
@@ -1639,7 +1705,14 @@
       return;
     }
     if (busy) return;
-    if (!validateStudentIdentifier(true)) return;
+    if (!validateStudentIdentifier(true)) {
+      setStatus(
+        'attention',
+        'Enter student ID first',
+        'Type your 5-digit ID above, then tap Scan Fingerprint.'
+      );
+      return;
+    }
 
     const event = getEvents().find((e) => sameId(e.id, currentEventId));
     if (!event) {
@@ -1923,6 +1996,13 @@
       updateCounts();
       renderTicker();
       resetIdleTimer();
+      // Counters and the ticker come from this event's rows, so they are
+      // loaded when the officer picks it rather than with the unlock.
+      loadEventAttendance(currentEventId).catch(function (err) {
+        if (isSessionError(err)) {
+          lockStation('Station locked. Officer session expired — sign in again.', { endSession: true });
+        }
+      });
     });
 
     [[els.modeIn, 'in'], [els.modeOut, 'out']].forEach(([button, mode]) => {

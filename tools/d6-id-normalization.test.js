@@ -118,30 +118,40 @@ context.api = {
     return Promise.resolve({});
   },
 };
+context.ConsequenceModal = {
+  open() {
+    return Promise.resolve({ confirmed: true });
+  },
+};
 
 vm.runInContext(sscSource, context);
 
-context.deleteEvent('7');
-ok('deleteEvent removes an API event selected by a string id',
-  events.length === 1 && events[0].id === 'evt_local',
-  JSON.stringify(events));
-ok('deleteEvent removes that event attendance',
-  attendance.length === 2 && attendance.every((record) => record.eventId !== 7),
-  JSON.stringify(attendance));
-ok('deleteEvent sends the canonical numeric id to the API',
-  apiCalls.length === 1 && apiCalls[0] === 7,
-  JSON.stringify(apiCalls));
+(async () => {
+  await context.deleteEvent('7');
+  ok('deleteEvent removes an API event selected by a string id',
+    events.length === 1 && events[0].id === 'evt_local',
+    JSON.stringify(events));
+  ok('deleteEvent removes that event attendance',
+    attendance.length === 2 && attendance.every((record) => record.eventId !== 7),
+    JSON.stringify(attendance));
+  ok('deleteEvent sends the canonical numeric id to the API',
+    apiCalls.length === 1 && apiCalls[0] === 7,
+    JSON.stringify(apiCalls));
 
-context.deleteEvent('evt_local');
-ok('deleteEvent removes a local event selected by a string id',
-  events.length === 0, JSON.stringify(events));
-ok('deleteEvent does not call the API for a local-only event',
-  apiCalls.length === 1, JSON.stringify(apiCalls));
+  await context.deleteEvent('evt_local');
+  ok('deleteEvent removes a local event selected by a string id',
+    events.length === 0, JSON.stringify(events));
+  ok('deleteEvent does not call the API for a local-only event',
+    apiCalls.length === 1, JSON.stringify(apiCalls));
 
-if (failures.length === 0) {
-  console.log(`  ${pass} id-normalization assertions passed`);
-  process.exit(0);
-}
-console.log(`  ${pass} passed, ${failures.length} FAILED:`);
-for (const failure of failures) console.log('    - ' + failure);
-process.exit(1);
+  if (failures.length === 0) {
+    console.log(`  ${pass} id-normalization assertions passed`);
+    process.exit(0);
+  }
+  console.log(`  ${pass} passed, ${failures.length} FAILED:`);
+  for (const failure of failures) console.log('    - ' + failure);
+  process.exit(1);
+})().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

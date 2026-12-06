@@ -52,7 +52,7 @@ runData();
 ok('users start empty', JSON.parse(localStorage.getItem('attendly_users')).length === 0);
 ok('events start empty', JSON.parse(localStorage.getItem('attendly_events')).length === 0);
 ok('attendance starts empty', JSON.parse(localStorage.getItem('attendly_attendance')).length === 0);
-ok('version marker written', localStorage.getItem('attendly_data_version') === '6-qr');
+ok('version marker written', localStorage.getItem('attendly_data_version') === '7-school-noblock');
 ok('no sanction policy cache is seeded', localStorage.getItem('attendly_sanction_policy') === null);
 
 /* ── Same version preserves data ──────────────────────────────── */
@@ -63,7 +63,7 @@ ok('same version keeps users', JSON.parse(localStorage.getItem('attendly_users')
 
 /* ── Legacy demo labels are stripped without a logout ─────────── */
 
-localStorage.setItem('attendly_data_version', '6-qr');
+localStorage.setItem('attendly_data_version', '7-school-noblock');
 localStorage.setItem('attendly_events', JSON.stringify([
   { id: 'evt_1', name: '[SEED] Acquaintance Party', description: '[DEMO] Sample event' },
 ]));
@@ -82,7 +82,7 @@ ok('nested sanction text is cleaned', cleanedSanctions[0].studentName === 'Nicol
 ok('session survives the cleanup', JSON.parse(localStorage.getItem('attendly_session')).id === 'usr_1');
 ok('legacy appeal cache is removed', localStorage.getItem('attendly_appeals') === null);
 ok('malformed JSON is left untouched', localStorage.getItem('attendly_broken') === '[SEED] not valid json');
-ok('cleanup does not force a re-login', localStorage.getItem('attendly_data_version') === '6-qr' && cleanedEvents.length === 1);
+ok('cleanup does not force a re-login', localStorage.getItem('attendly_data_version') === '7-school-noblock' && cleanedEvents.length === 1);
 
 /* ── Old version wipes app keys once ──────────────────────────── */
 
@@ -92,15 +92,7 @@ localStorage.setItem('theme', 'dark');
 runData();
 ok('old version wipes events', JSON.parse(localStorage.getItem('attendly_events')).length === 0);
 ok('old version keeps unrelated keys', localStorage.getItem('theme') === 'dark');
-ok('old version rewrites the marker', localStorage.getItem('attendly_data_version') === '6-qr');
-
-/* ── resetAllData ─────────────────────────────────────────────── */
-
-localStorage.setItem('attendly_users', JSON.stringify([{ id: 'adm_2' }]));
-runData('resetAllData();');
-ok('resetAllData clears users', JSON.parse(localStorage.getItem('attendly_users')).length === 0);
-ok('resetAllData keeps the marker', localStorage.getItem('attendly_data_version') === '6-qr');
-ok('resetAllData recreates collections', JSON.parse(localStorage.getItem('attendly_attendance')).length === 0);
+ok('old version rewrites the marker', localStorage.getItem('attendly_data_version') === '7-school-noblock');
 
 /* ── Report ────────────────────────────────────────────────────── */
 

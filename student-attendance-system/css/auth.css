@@ -16,13 +16,12 @@ body {
 .auth-page {
   position: relative;
   margin: 0;
-  padding: 24px;
+  padding: 40px;
   overflow: hidden;
-  background:
-    radial-gradient(circle at top right, rgba(143, 209, 178, 0.28), transparent 20%),
-    radial-gradient(circle at bottom left, rgba(17, 88, 67, 0.10), transparent 30%),
-    linear-gradient(145deg, #f5f1e9 0%, #f7f4ed 36%, #edf6f1 100%);
+  background-color: #F5F4EF;
   height: 100vh;
+  /* dvh keeps the card centred when mobile/tablet browser chrome is visible. */
+  height: 100dvh;
   width: 100%;
   display: flex;
   align-items: center;
@@ -39,14 +38,17 @@ body {
   align-items: stretch;
   justify-content: flex-start;
   gap: 0;
-  height: min(92vh, 900px);
-  width: min(1680px, 100%);
+  height: min(85vh, 750px);
+  /* Never taller than the viewport minus .auth-page's 80px top/bottom pad. */
+  max-height: calc(100dvh - 80px);
+  width: min(1500px, 100%);
+  max-width: 100%;
   margin: 0 auto;
   padding: 0;
-  border-radius: 32px;
+  border-radius: 24px;
   overflow: hidden;
   border: 1px solid rgba(26, 77, 58, 0.09);
-  box-shadow: 0 28px 60px rgba(24, 39, 30, 0.12), 0 8px 18px rgba(24, 39, 30, 0.06);
+  box-shadow: 0 20px 40px rgba(24, 39, 30, 0.1), 0 6px 12px rgba(24, 39, 30, 0.05);
   background: rgba(255, 255, 255, 0.18);
   backdrop-filter: blur(8px);
 }
@@ -55,6 +57,7 @@ body {
    LEFT — Hero Panel (full-bleed campus slideshow)
    ======================================== */
 .auth-hero {
+  --auth-slide-duration: 4.5s;
   position: relative;
   flex: 1 1 auto;
   width: 100%;
@@ -64,7 +67,7 @@ body {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  padding: 56px 60px 52px;
+  padding: clamp(28px, 2.8vw, 44px) clamp(28px, 3vw, 48px) clamp(24px, 2.4vw, 38px);
   overflow: hidden;
   color: #fff;
   background: #0d221b;
@@ -97,7 +100,7 @@ body {
 
 .auth-hero-slide.active {
   opacity: 1;
-  animation: heroDrift 5s linear forwards;
+  animation: heroDrift var(--auth-slide-duration) linear forwards;
 }
 
 /* Slow editorial drift — a whisper of scale so the cue photo feels alive
@@ -130,9 +133,10 @@ body {
 
 /* Main heading */
 .auth-hero h1 {
-  margin: 0 0 18px;
+  margin: 0 0 14px;
   font-family: var(--font-body);
-  font-size: clamp(2.2rem, 4vw, 3.2rem);
+  /* ~32px on a 1366 laptop, easing to ~34px on wide displays. */
+  font-size: clamp(1.6rem, 2.35vw, 2.15rem);
   font-weight: 700;
   line-height: 1.1;
   letter-spacing: -.02em;
@@ -151,11 +155,11 @@ body {
 /* Subheading */
 .auth-hero p {
   margin: 0;
-  max-width: 400px;
+  max-width: 380px;
   font-family: var(--font-body);
-  font-size: .92rem;
+  font-size: .9375rem;
   font-weight: 400;
-  line-height: 1.65;
+  line-height: 1.6;
   color: rgba(255, 255, 255, .78);
 }
 
@@ -165,9 +169,9 @@ body {
 .auth-hero-details {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 44px;
-  padding-top: 28px;
+  gap: 8px;
+  margin-top: 30px;
+  padding-top: 20px;
 }
 
 /* ── Hero slide content ── */
@@ -212,9 +216,9 @@ body {
   z-index: 3;
   display: flex;
   align-items: center;
-  gap: 16px;
-  margin-top: 28px;
-  padding-top: 20px;
+  gap: 12px;
+  margin-top: 20px;
+  padding-top: 16px;
   animation: heroControlsEnter .65s var(--ease) .28s both;
 }
 
@@ -229,8 +233,8 @@ body {
   gap: 7px;
   flex: 1 1 auto;
   min-width: 0;
-  max-width: 380px;
-  padding: 6px 10px;
+  max-width: 340px;
+  padding: 5px 9px;
   border-radius: var(--radius-pill);
   background: linear-gradient(180deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, .07));
   box-shadow: 0 2px 10px rgba(0, 0, 0, .18), inset 0 0 0 1px rgba(255, 255, 255, .18);
@@ -274,7 +278,7 @@ body {
   align-items: center;
   flex: 1 1 0;
   min-width: 18px;
-  height: 22px;          /* generous click target; only the track is visible */
+  height: 24px;          /* click target; only the track is visible */
   padding: 0;
   border: none;
   background: transparent;
@@ -369,7 +373,7 @@ body {
   transform: scaleX(0);
   box-shadow: 0 0 8px rgba(79, 206, 159, .42);
   animation:
-    heroProgressFill 5s linear forwards,
+    heroProgressFill var(--auth-slide-duration) linear forwards,
     heroProgressShimmer 1.35s linear infinite;
 }
 
@@ -412,19 +416,27 @@ body {
   will-change: transform, background-position;
 }
 
-/* Pause/resume — freeze the active fill in place while hovering the hero */
-.auth-hero-progress.paused .auth-hero-progress-fill {
+/* Pause/resume — freeze the active fill in place while the reader pauses. */
+.auth-hero.is-paused .auth-hero-progress-fill {
   animation-play-state: paused;
 }
-.auth-hero-progress.running .auth-hero-progress-fill {
-  animation-play-state: running;
+
+.auth-hero-play.is-paused {
+  color: var(--campus-accent);
+  border-color: rgba(79, 206, 159, .55);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-hero-play {
+    display: none;
+  }
 }
 
 .auth-hero-slide-label {
   font-family: var(--font-body);
-  font-size: .72rem;
+  font-size: .875rem;
   font-weight: 600;
-  letter-spacing: .06em;
+  letter-spacing: .05em;
   color: rgba(255, 255, 255, .55);
   text-transform: uppercase;
 }
@@ -517,13 +529,13 @@ body {
 .auth-hero-detail {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 16px;
+  gap: 7px;
+  padding: 7px 13px;
   border-radius: var(--radius-pill);
   background: rgba(255, 255, 255, .08);
   border: 1px solid rgba(255, 255, 255, .14);
   font-family: var(--font-body);
-  font-size: .8rem;
+  font-size: .875rem;
   font-weight: 500;
   letter-spacing: .01em;
   color: rgba(255, 255, 255, .88);
@@ -561,26 +573,32 @@ body {
    ======================================== */
 .auth-form-panel {
   flex: 0 0 auto;
-  width: 610px;
+  width: clamp(380px, 38vw, 500px);
+  min-width: 0;
+  max-width: 100%;
   height: 100%;
+  max-height: 100%;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding: 64px 72px;
+  /* safe center keeps the first field reachable when the panel scrolls. */
+  justify-content: safe center;
+  padding: clamp(22px, 2.4vw, 34px) clamp(22px, 3vw, 40px);
   background: rgba(247, 244, 237, 0.82);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   position: relative;
-  overflow: hidden;
-  min-width: 610px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border-left: 1px solid rgba(26, 77, 58, 0.08);
 }
 
 /* Keep the auth card white and elevated only in light mode. Dark-mode rules
    in dark-style.css intentionally override both declarations. */
 :root[data-theme="light"] .auth-form-panel {
-  background: #ffffff;
-  box-shadow: 0 20px 40px -10px rgba(26, 77, 58, 0.15), 0 0 1px rgba(0, 0, 0, 0.1);
+  background: var(--campus-cream);
+  box-shadow: 0 16px 34px -12px rgba(26, 77, 58, 0.16), 0 0 0 1px rgba(26, 77, 58, 0.04);
 }
 
 .auth-form-panel::before {
@@ -596,13 +614,13 @@ body {
 .auth-form-brand {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 48px;
+  gap: 9px;
+  margin-bottom: clamp(20px, 2.8vh, 30px);
   color: var(--campus-bark);
 }
 
 .auth-form-brand i {
-  font-size: 1.4rem;
+  font-size: 1.25rem;
   line-height: 1;
   color: var(--campus-green);
 }
@@ -612,9 +630,9 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
   background: linear-gradient(135deg, #1a2e25 0%, var(--campus-green) 100%);
   box-shadow: 0 0 12px rgba(26, 77, 58, .30),
               0 2px 6px rgba(0, 0, 0, .12);
@@ -637,14 +655,14 @@ body {
 }
 
 .auth-logo-badge i {
-  font-size: 1.15rem;
+  font-size: 1.05rem;
   line-height: 1;
   color: #fff;
 }
 
 .auth-form-brand span {
   font-family: var(--font-body);
-  font-size: 1.3rem;
+  font-size: 1.15rem;
   font-weight: 600;
   letter-spacing: -.02em;
   line-height: 1;
@@ -652,14 +670,16 @@ body {
 
 /* Form header */
 .auth-form-header {
-  margin-bottom: 40px;
+  margin-bottom: clamp(18px, 2.5vh, 26px);
 }
 
 .auth-form-header h1,
 .auth-form-header h2 {
-  margin: 0 0 8px;
+  margin: 0 0 6px;
   font-family: var(--font-display);
-  font-size: clamp(2rem, 2.4vw, 2.8rem);
+  /* "Welcome, JHCSCians": ~21px on a 1366 laptop, up to 28px on large
+     displays. */
+  font-size: clamp(1.3rem, 1.55vw, 1.75rem);
   font-weight: 400;
   letter-spacing: -.04em;
   line-height: 1.05;
@@ -669,7 +689,7 @@ body {
 .auth-form-header p {
   margin: 0;
   font-family: var(--font-body);
-  font-size: .9rem;
+  font-size: .875rem;
   line-height: 1.55;
   color: var(--campus-fog-strong);
 }
@@ -679,14 +699,14 @@ body {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  margin-bottom: 24px;
-  padding: 12px 14px;
+  margin-bottom: 20px;
+  padding: 10px 12px;
   border: 1px solid rgba(14, 159, 110, .25);
   border-radius: 12px;
   background: rgba(14, 159, 110, .08);
   color: var(--campus-bark);
   font-family: var(--font-body);
-  font-size: .8rem;
+  font-size: .875rem;
   line-height: 1.5;
 }
 
@@ -714,38 +734,56 @@ body {
   color: var(--campus-fog-strong);
 }
 
+/* One field, one outline: the group carries the only outer border and every
+   inner edge (icon box, password toggle, select caret) draws its divider from
+   the same --field-border token. Focus and error just swap that token, so the
+   whole control changes together instead of in mismatched pieces. */
 .auth-form .input-group {
+  --field-bg: #ffffff;
+  --field-border: var(--color-border-input);
   border-radius: var(--radius-sm);
-  border: 1px solid var(--color-border-input);
-  background: #fff;
-  box-shadow: 0 10px 22px rgba(20, 34, 27, 0.04);
+  border: 1px solid var(--field-border);
+  background: var(--field-bg);
+  box-shadow: 0 6px 16px rgba(20, 34, 27, 0.035);
+  overflow: hidden;
   transition: border-color var(--transition-fast) var(--ease), box-shadow var(--transition-fast) var(--ease), transform var(--transition-fast) var(--ease);
 }
 
 .auth-form .input-group:focus-within {
-  border-color: var(--color-border-focus);
+  --field-border: var(--color-border-focus);
+  border-color: var(--field-border);
   box-shadow:
     0 0 0 2px rgba(var(--bs-primary-rgb), .28),
-    0 0 16px rgba(var(--bs-primary-rgb), .22),
-    0 10px 22px rgba(20, 34, 27, 0.04);
+    0 0 16px rgba(var(--bs-primary-rgb), .18),
+    0 6px 16px rgba(20, 34, 27, 0.035);
 }
 
 .auth-form .input-group-text {
-  background: #f4f8f6;
-  border: 0 !important;
+  background: var(--field-bg);
+  border: 0;
+  border-inline-end: 1px solid var(--field-border);
   color: var(--campus-fog-strong);
-  font-size: .85rem;
-  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
-  padding: 12px 14px;
+  font-size: .8125rem;
+  border-radius: 0;
+  padding: 9px 12px;
+}
+
+/* Trailing adornments (eye toggle, select caret) own the inner divider so the
+   field never shows two edges on the same seam. */
+.auth-form .input-group > .input-group-text:last-child {
+  border-inline-end: 0;
+  border-inline-start: 1px solid var(--field-border);
 }
 
 .auth-form .form-control {
   border: 0 !important;
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  border-radius: 0;
   font-family: var(--font-body);
-  font-size: .92rem;
-  padding: 12px 14px;
-  background: #fff;
+  font-size: .9375rem;
+  /* 42px control height: 9px pad + 1.5 line box. */
+  min-height: 42px;
+  padding: 9px 12px;
+  background: var(--field-bg);
   box-shadow: none !important;
   outline: none;
   color: #1e2922;
@@ -766,7 +804,8 @@ body {
   box-shadow: none !important;
 }
 
-/* Validation is text-only: invalid fields keep their normal border. */
+/* Validation keeps the same one-outline treatment: the group border and all
+   inner dividers turn red together, while the message stays text-first. */
 .auth-form .form-control.is-invalid,
 .auth-form .form-select.is-invalid,
 .auth-form .auth-check-input.is-invalid,
@@ -777,7 +816,9 @@ body {
 }
 
 .auth-form .input-group:has(.is-invalid) {
-  border-color: var(--color-border-input) !important;
+  --field-border: var(--campus-risk);
+  border-color: var(--field-border) !important;
+  box-shadow: 0 0 0 2px rgba(195, 53, 53, .12) !important;
 }
 
 .auth-form .input-group:has(.is-invalid) + .invalid-feedback {
@@ -796,9 +837,7 @@ body {
   outline: none !important;
 }
 
-.auth-form .input-group:has(.is-invalid) {
-  box-shadow: none !important;
-}
+
 
 .auth-form .invalid-feedback {
   display: none;
@@ -837,24 +876,52 @@ body {
 .auth-form .form-control:focus-visible {
   border: 0 !important;
   box-shadow: none !important;
-  background: #fff;
+  background: var(--field-bg);
   color: #1e2922;
   outline: none;
 }
 
+/* Autofill only repaints the inside of the control; the group keeps carrying
+   the same single outline as every other state. */
 .auth-form .form-control:-webkit-autofill,
 .auth-form .form-control:-webkit-autofill:hover,
 .auth-form .form-control:-webkit-autofill:focus,
 .auth-form .form-control:-webkit-autofill:active {
-  -webkit-box-shadow: 0 0 0 30px rgba(255, 255, 255, 0.94) inset, 0 0 0 1px rgba(26, 77, 58, 0.12) inset !important;
+  -webkit-box-shadow: 0 0 0 30px var(--field-bg) inset !important;
   -webkit-text-fill-color: var(--campus-bark) !important;
-  border-color: rgba(26, 77, 58, 0.28) !important;
-  background-color: rgba(255, 255, 255, 0.94) !important;
+  border-color: transparent !important;
+  background-color: var(--field-bg) !important;
   transition: background-color 5000s ease-in-out 0s;
 }
 
+/* Disabled / read-only fields keep the shared border width and colour and
+   only flatten their fill, so they never look like a different component. */
+.auth-form .input-group:has(.form-control:disabled),
+.auth-form .input-group:has(.form-control[readonly]) {
+  --field-bg: #f1eee6;
+  box-shadow: none;
+}
+
+/* Follow the group's disabled fill instead of Bootstrap's own default. */
+.auth-form .input-group:has(.form-control:disabled) .form-control,
+.auth-form .input-group:has(.form-control[readonly]) .form-control {
+  background: var(--field-bg);
+}
+
+.auth-form .form-control:disabled,
+.auth-form .form-control[readonly] {
+  color: var(--campus-fog-strong);
+  cursor: not-allowed;
+  opacity: 1;
+  -webkit-text-fill-color: var(--campus-fog-strong);
+}
+
+.auth-form .input-group:has(.form-control:disabled) .input-group-text {
+  color: var(--campus-fog);
+}
+
 .auth-form .form-control::placeholder {
-  color: rgba(95, 111, 102, 0.72);
+  color: var(--campus-fog-strong);
   font-weight: 400;
   opacity: 1;
 }
@@ -867,12 +934,15 @@ body {
 }
 
 .auth-form .auth-password-toggle {
-    border: 0 !important;
-    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-    padding: 0 14px;
+    border: 0;
+    border-radius: 0;
+    padding: 0 16px;
+    min-height: 44px;
     background: transparent;
     cursor: pointer;
     color: var(--campus-fog-strong);
+    display: inline-grid;
+    place-items: center;
   transition: color var(--transition-fast) var(--ease),
               background var(--transition-fast) var(--ease);
 }
@@ -920,15 +990,16 @@ body {
 
 /* ── Submit button — the single deliberate moment ──
    Solid green, confident; scale-on-press for tactile feedback. */
-.auth-login-btn {
+.auth-page .auth-login-btn {
   width: 100%;
-  padding: 16px 24px;
-  margin-top: 12px;
+  min-height: 42px;
+  padding: 11px 18px;
+  margin-top: 10px;
   font-family: var(--font-body);
-  font-size: 1rem;
+  font-size: .9rem;
   font-weight: 700;
   letter-spacing: .01em;
-  border-radius: 14px;
+  border-radius: 12px;
   background: linear-gradient(135deg, #1a4d3a 0%, #163f31 100%);
   border: none;
   color: #fff;
@@ -989,11 +1060,16 @@ body {
   top: 18px;
   right: 18px;
   z-index: 20;
+  width: 44px;
+  height: 44px;
   background: rgba(255, 255, 255, .72);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   border: 1px solid rgba(26, 77, 58, .12);
+  border-radius: var(--radius-circle);
   box-shadow: 0 8px 18px rgba(16, 28, 22, 0.08);
+  display: inline-grid;
+  place-items: center;
   transition: transform 160ms var(--ease),
               background-color 160ms var(--ease),
               border-color 160ms var(--ease),
@@ -1119,35 +1195,112 @@ body {
 @media (max-width: 1100px) {
   .auth-hero {
     flex: 1 1 52%;
-    padding: 48px 44px 44px;
+    padding: 40px 36px 36px;
   }
 
   .auth-form-panel {
-    flex: 0 0 420px;
-    padding: 48px 48px;
+    flex: 0 0 clamp(360px, 38vw, 420px);
+    padding: 36px 36px;
   }
 }
 
+/* Tablet + phone: the split becomes a single vertical column, and the
+   hero (which carries the full-bleed campus photo) is removed so the image
+   can never squeeze the form below the fold. */
 @media (max-width: 900px) {
+  .auth-page {
+    height: auto;
+    min-height: 100dvh;
+    padding: 20px;
+    overflow: auto;
+  }
+
+  .auth-split {
+    flex-direction: column;
+    height: auto;
+    max-height: none;
+    min-height: 0;
+    border-radius: 24px;
+  }
+
   .auth-hero {
     display: none;
   }
 
   .auth-form-panel {
-    flex: 1 1 100%;
+    flex: 1 1 auto;
     width: 100%;
     min-width: 0;
-    padding: 44px 36px;
+    max-height: none;
+    padding: clamp(28px, 5vw, 40px) clamp(20px, 5vw, 36px);
+  }
+
+  /* Touch targets stay at least 44px on phones/tablets, and 16px input text
+     stops iOS Safari from zooming the page when a field gains focus. */
+  .auth-form .form-control,
+  .auth-form .auth-select {
+    font-size: 16px;
+    min-height: 44px;
+  }
+
+  .auth-form .input-group-text {
+    min-height: 44px;
+  }
+
+  .auth-form .auth-password-toggle {
+    min-width: 44px;
+  }
+
+  .auth-page .auth-login-btn {
+    min-height: 44px;
+  }
+
+  .auth-page .theme-toggle-fab {
+    width: 44px;
+    height: 44px;
+  }
+
+  /* Ensure the page heading is visible and styled when hero is hidden */
+  .auth-page .auth-page-h1 {
+    font-family: var(--font-display);
+    font-size: clamp(1.3rem, 5vw, 1.75rem);
+    font-weight: 400;
+    letter-spacing: -.04em;
+    line-height: 1.05;
+    color: var(--campus-bark);
+    margin: 0 0 6px;
+  }
+  .auth-page .auth-form-header p {
+    margin: 0;
+    font-family: var(--font-body);
+    font-size: .875rem;
+    line-height: 1.55;
+    color: var(--campus-fog-strong);
+  }
+}
+
+/* Explicit 768px comfort step used by the rest of the app. */
+@media (max-width: 768px) {
+  .auth-form-panel {
+    padding: 28px clamp(18px, 4.5vw, 28px);
+  }
+
+  .auth-form-brand {
+    margin-bottom: 22px;
+  }
+
+  .auth-form-header {
+    margin-bottom: 22px;
   }
 }
 
 @media (max-width: 480px) {
   .auth-form-panel {
-    padding: 36px 24px;
+    padding: 24px 18px 28px;
   }
 
   .auth-form-header h2 {
-    font-size: 1.4rem;
+    font-size: clamp(1.3rem, 5vw, 1.55rem);
   }
 }
 
@@ -1171,8 +1324,8 @@ body {
   justify-content: flex-start;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding-top: 72px;
-  padding-bottom: 72px;
+  padding-top: 56px;
+  padding-bottom: 56px;
 }
 
 .auth-form-panel--scroll::-webkit-scrollbar {
@@ -1194,11 +1347,11 @@ body {
 /* A shorter brand margin keeps more of the form above the fold on a
    laptop, where the hero is competing for the same screen. */
 .auth-form-panel--scroll .auth-form-brand {
-  margin-bottom: 40px;
+  margin-bottom: 32px;
 }
 
 .auth-form-panel--scroll .auth-form-header {
-  margin-bottom: 36px;
+  margin-bottom: 28px;
 }
 
 /* ── Standalone auth panel ──
@@ -1206,12 +1359,12 @@ body {
    the marketing hero beside it. Keep the width and material, drop the
    full-height split and centre the card on the page. */
 .auth-page--single .auth-form-panel--standalone {
-  width: min(610px, 100%);
+  width: min(560px, 100%);
   min-width: 0;
   height: auto;
   max-height: 100%;
   border: 1px solid rgba(26, 77, 58, 0.09);
-  border-radius: 32px;
+  border-radius: 28px;
   box-shadow: 0 28px 60px rgba(24, 39, 30, 0.12), 0 8px 18px rgba(24, 39, 30, 0.06);
 }
 
@@ -1229,14 +1382,14 @@ body {
 }
 
 .auth-form-error {
-  margin: 0 0 18px;
-  padding: 11px 14px;
+  margin: 0 0 16px;
+  padding: 10px 12px;
   border: 1px solid rgba(195, 53, 53, .25);
   border-radius: 12px;
   background: rgba(195, 53, 53, .08);
   color: var(--campus-risk);
   font-family: var(--font-body);
-  font-size: .82rem;
+  font-size: .875rem;
   line-height: 1.45;
 }
 
@@ -1316,7 +1469,14 @@ body {
 .auth-form-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 0 14px;
+  gap: 0 12px;
+}
+
+/* Personal-details row carries first, middle and last name.
+   minmax(0, 1fr) lets the tracks shrink below the inputs' intrinsic width
+   instead of overflowing the 420px form. */
+.auth-form-row--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 /* ── Selects ──
@@ -1331,7 +1491,8 @@ body {
   -moz-appearance: none;
   color-scheme: light;
   cursor: pointer;
-  padding-right: 16px;
+  min-width: 0;
+  padding-right: 8px;
   text-overflow: ellipsis;
 }
 
@@ -1361,8 +1522,8 @@ body {
 }
 
 .auth-form .auth-select-caret {
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-  padding: 0 16px;
+  border-radius: 0;
+  padding: 0 12px;
   pointer-events: none;
   user-select: none;
   transition: color 180ms var(--ease);
@@ -1563,11 +1724,11 @@ body {
 /* The confirm field sits directly under the strength meter, so it needs
    less air above it than the meter needed below the password. */
 .auth-form .auth-field-group {
-  margin-bottom: 18px;
+  margin-bottom: 16px;
 }
 
 .auth-form .auth-field-tight {
-  margin-bottom: 14px;
+  margin-bottom: 12px;
 }
 
 @media (max-width: 480px) {
@@ -1577,6 +1738,7 @@ body {
 
   .auth-form-row {
     grid-template-columns: 1fr;
+    row-gap: 16px;
   }
 }
 
@@ -1628,12 +1790,12 @@ body {
 .auth-form .auth-select,
 .auth-hero p,
 .auth-pending p {
-  font-size: 1rem;
+  font-size: 0.9375rem;
 }
 
 .auth-form-section {
   min-width: 0;
-  margin: 0 0 24px;
+  margin: 0 0 20px;
   padding: 0;
   border: 0;
 }
@@ -1641,7 +1803,7 @@ body {
 .auth-form-section > legend {
   width: auto;
   float: none;
-  margin: 0 0 14px;
+  margin: 0 0 12px;
   padding: 0;
   color: var(--campus-green);
   font-family: var(--font-body);
@@ -1698,14 +1860,14 @@ body {
 
 .otp-input {
   text-align: center;
-  letter-spacing: 0.5em;
-  font-size: 1.5rem;
+  letter-spacing: 0.4em;
+  font-size: 1.35rem;
 }
 
 .otp-input::placeholder {
-  letter-spacing: 0.5em;
+  letter-spacing: 0.4em;
   text-align: center;
-  color: rgba(95, 111, 102, 0.72);
+  color: var(--campus-fog-strong);
 }
 
 /* ── Inline reset-error alert (forgot-password modal) ──
@@ -1727,6 +1889,11 @@ body {
   display: none;
 }
 
+/* Forgot-password modal helper copy — keep the auth pages' 14px floor. */
+#forgotPasswordModal p.text-muted.small {
+  font-size: 0.875rem;
+}
+
 :not([data-theme="light"]) #resetError {
   background: var(--color-bg-danger-light);
   color: var(--color-text-danger);
@@ -1737,36 +1904,66 @@ body {
    Toast Variants — login-page toasts
    ======================================== */
 
-/* Error toast — dark red for "Invalid email or password" (light mode) */
+/* Error toast — solid danger surface, white text (6.4:1 contrast).
+   The old pale pink fill read as "white" against the cream auth panel. */
 .toast-error {
-  background: #f8d7da !important;
-  color: #9d1c24 !important;
-  border-left: 5px solid #dc3545;
-  box-shadow: 0 6px 18px rgba(220, 53, 69, .18);
-}
-
-.toast-error .toast-body {
-  font-weight: 600;
+  background: #b42318 !important;
+  color: #ffffff !important;
+  border-left: 5px solid #f97066;
+  box-shadow: 0 10px 24px rgba(180, 35, 24, .28);
 }
 
 .toast-error .btn-close {
-  filter: invert(12%) sepia(80%) saturate(4000%) hue-rotate(351deg) brightness(85%) contrast(110%);
+  filter: invert(1) grayscale(1) brightness(2);
+  opacity: .85;
 }
 
-/* Success toast — dark green for "Login successful" (light mode) */
+/* Success toast — solid green, white text (5.9:1 contrast) */
 .toast-success {
-  background: #d7f5e5 !important;
-  color: #0b7f58 !important;
-  border-left: 5px solid #0e9f6e;
-  box-shadow: 0 6px 18px rgba(14, 159, 110, .18);
-}
-
-.toast-success .toast-body {
-  font-weight: 600;
+  background: #067647 !important;
+  color: #ffffff !important;
+  border-left: 5px solid #47cd89;
+  box-shadow: 0 10px 24px rgba(6, 118, 71, .24);
 }
 
 .toast-success .btn-close {
-  filter: invert(30%) sepia(80%) saturate(600%) hue-rotate(120deg) brightness(80%) contrast(90%);
+  filter: invert(1) grayscale(1) brightness(2);
+  opacity: .85;
+}
+
+/* Neutral info — dark slate, white text */
+.toast-info {
+  background: #1d2939 !important;
+  color: #ffffff !important;
+  border-left: 5px solid #98a2b3;
+  box-shadow: 0 10px 24px rgba(16, 24, 40, .22);
+}
+
+.toast-info .btn-close {
+  filter: invert(1) grayscale(1) brightness(2);
+  opacity: .85;
+}
+
+/* Shared toast body: icon + message, readable at any length */
+.toast .toast-body {
+  display: flex;
+  align-items: flex-start;
+  gap: .55rem;
+  padding: .8rem .9rem;
+  font-weight: 600;
+  font-size: .9375rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.toast .toast-icon {
+  flex: 0 0 auto;
+  margin-top: .12rem;
+  font-size: 1rem;
+}
+
+.toast .btn-close {
+  margin-right: .65rem;
 }
 
 /* NOTE: The "kiosk quick-link" block that used to live here

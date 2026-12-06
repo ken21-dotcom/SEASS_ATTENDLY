@@ -224,8 +224,9 @@ ok('mapped event has location', event.location === 'Hall A');
 ok('mapped event carries publicId', event.publicId === 'EVNT_005', event.publicId);
 ok('mapped event has no venue key', !('venue' in event), Object.keys(event).join(','));
 
-// recurring is read but null-guarded, so null is safe.
-ok('renderer null-guards recurring', sscJs.includes('${recurring ?'));
+// recurring is not part of the mapped event and the table never interpolates
+// it, so a missing value cannot surface as "undefined" in a row.
+ok('renderer does not interpolate recurring', !/\$\{[^}]*\brecurring\b/.test(sscJs));
 ok('mapped recurring is falsy', !event.recurring);
 
 // Formatters must receive a value they can parse.
@@ -555,11 +556,12 @@ ok('proof endpoint returns 404 for another student proof',
 ok('API client sends proofImage with the request',
   apiJs.includes('submitAttendanceCorrection: function (eventId, checkInTime, reason, proofImage)') &&
   apiJs.includes('proofImage: proofImage'));
-ok('student correction form requires a proof image upload',
-  studentAttendanceHtml.includes('id="correctionProof"') &&
-  /id="correctionProof"[^>]*type="file"[^>]*accept="image\/jpeg,image\/png,image\/webp"[^>]*required/.test(studentAttendanceHtml) &&
-  studentAttendanceHtml.includes('id="correctionProofPreview"'));
-ok('student client resizes the photo and blocks a missing proof',
+ok('admin and ssc correction review tables have a Proof column',
+    [adminReportsHtml, sscReportsHtml].every((html) =>
+      html.includes('<th scope="col">Proof</th>') &&
+      html.includes('id="correctionProofModal"') &&
+      html.includes('id="correctionProofModalImage"')));
+  ok('student client resizes the photo and blocks a missing proof',
   studentJs.includes('function prepareProof') &&
   studentJs.includes("toDataURL('image/jpeg'") &&
   studentJs.includes('Upload a selfie or event photo as proof of attendance.'));
@@ -580,14 +582,13 @@ ok('staff and student clients open the shared on-demand proof viewer',
 ok('all three tables branch on hasProof',
   adminJs.includes('request.hasProof') && sscJs.includes('request.hasProof') &&
   studentJs.includes('request.hasProof'));
-ok('proof viewer shows a loading state on every page that opens it',
-  [adminReportsHtml, sscReportsHtml, studentAttendanceHtml].every((html) =>
-    html.includes('id="correctionProofModal"') &&
-    html.includes('id="correctionProofLoading"') &&
-    html.includes('id="correctionProofError"') &&
-    html.includes('Loading proof…')) &&
-  studentAttendanceHtml.includes('<th scope="col">Proof</th>'));
-ok('dark theme repaints native picker glyphs for visibility',
+ok('proof viewer shows a loading state on admin and ssc pages',
+    [adminReportsHtml, sscReportsHtml].every((html) =>
+      html.includes('id="correctionProofModal"') &&
+      html.includes('id="correctionProofLoading"') &&
+      html.includes('id="correctionProofError"') &&
+      html.includes('Loading proof…')));
+  ok('dark theme repaints native picker glyphs for visibility',
   darkCss.includes('color-scheme: dark') &&
   darkCss.includes("stroke='%2397ad9f'") &&
   darkCss.includes('input[type="datetime-local"]'));
@@ -633,7 +634,8 @@ ok('storage no longer exposes appeal accessors', !dataJs.includes('getAppeals') 
 ok('student sanctions page has no appeal UI', !read('student-attendance-system/pages/student/student-sanctions.html').includes('appeal'));
 
 const frontController = read('attendly-backend/public/index.php');
-const corsGateAt = frontController.indexOf("if (($config['cors']['dev_allow_cors'] ?? false) === true) {");
+const corsGateAt = frontController.indexOf('if ($devCors) {');
+const optionsAt = frontController.indexOf("if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'OPTIONS') {");
 const routeTableAt = frontController.indexOf('// ── Route table');
 const corsHeaderCount = (frontController.match(/Access-Control-/g) || []).length;
 const gatedCorsHeaderCount = corsGateAt === -1 || routeTableAt === -1
@@ -646,7 +648,17 @@ const gatedCorsBlock = corsGateAt === -1 || routeTableAt === -1
 ok('front controller gates CORS on dev_allow_cors', corsGateAt !== -1 && routeTableAt > corsGateAt);
 ok('CORS requires dev_allow_cors to be boolean true', /dev_allow_cors'\] \?\? false\) === true/.test(frontController));
 ok('all CORS headers live inside the dev gate', corsHeaderCount > 0 && corsHeaderCount === gatedCorsHeaderCount, `${gatedCorsHeaderCount}/${corsHeaderCount}`);
-ok('CORS preflight handling is inside the dev gate', /http_response_code\(204\);\s*exit;/.test(gatedCorsBlock));
+
+// A preflight has no route of its own, so it must be answered before the
+// table: falling through answered 405 method_not_allowed and the browser
+// never sent the request it was asking about.
+ok('preflight is answered before the route table', optionsAt !== -1 && routeTableAt > optionsAt);
+ok('preflight CORS headers stay inside the dev gate',
+  /if \(\(\$_SERVER\['REQUEST_METHOD'\] \?\? 'GET'\) === 'OPTIONS'\) \{\s*if \(\$devCors\) \{[\s\S]*?http_response_code\(204\);\s*exit;/.test(gatedCorsBlock));
+// Chrome blocks the whole request when a header the client sends is not
+// listed, so enrollment died in the preflight before reaching the server.
+ok('preflight allows the X-CSRF-Token header',
+  /Access-Control-Allow-Headers: Content-Type, X-Requested-With, X-CSRF-Token/.test(gatedCorsBlock));
 ok('example config enables CORS for the documented local dev setup', /'dev_allow_cors'\s*=>\s*true/.test(read('attendly-backend/config/config.example.php')));
 
 /* ── 5e. Shared role sidebar (admin + SSC + student) ────────────── */

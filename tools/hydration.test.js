@@ -186,8 +186,14 @@ function workingApi() {
     /api\.manualCheckIn\(/.test(kioskJs) && /runManualEntry/.test(kioskJs));
 
   ok('kiosk hydrates server events', /api\.listEvents\(\)/.test(kioskJs));
-  ok('kiosk hydrates server users', /api\.listUsers\(\)/.test(kioskJs));
-  ok('kiosk hydrates server attendance', /api\.listAttendance\(\)/.test(kioskJs));
+  // Only the people who can actually scan, not every account on record.
+  ok('kiosk hydrates active students only', /api\.listUsers\('active'\)/.test(kioskJs));
+  // The station records one event at a time, so attendance is fetched for the
+  // selected event instead of pulling the whole table on unlock.
+  ok('kiosk hydrates attendance per selected event',
+    /api\.listAttendance\(eventId\)/.test(kioskJs) &&
+    /loadEventAttendance\(currentEventId\)/.test(kioskJs) &&
+    !/api\.listAttendance\(\)/.test(kioskJs));
   ok('kiosk no longer hydrates face enrollments', !/api\.listFaceEnrollments\(\)/.test(kioskJs));
   ok('kiosk unlocks through the login endpoint', /api\.login\(/.test(kioskJs));
   ok('kiosk checks the officer role', /isOfficerRole/.test(kioskJs) && /ssc-officer/.test(kioskJs));
@@ -195,11 +201,11 @@ function workingApi() {
   ok('kiosk has an inactivity auto-lock', /AUTO_LOCK_MS/.test(kioskJs) && /lockStation\(/.test(kioskJs));
   ok('kiosk locks on an expired session', /isSessionError\(err\)/.test(kioskJs));
 
-  ok('ssc event create is gated on isApiEnabled', /function syncEventToServer[\s\S]*?if \(!isApiEnabled\(\)\) return;/.test(sscJs));
+  ok('ssc event create helper was removed (server-only now)', !/function syncEventToServer/.test(sscJs));
   ok('ssc event delete is gated on isApiEnabled and numeric ids',
     sscJs.includes('function syncEventDeleteToServer') &&
     sscJs.includes('if (!isApiEnabled() || !/^\\d+$/.test(String(eventId))) return;'));
-  ok('ssc create adopts the server row', /Object\.assign\(\{\}, e, saved\)/.test(sscJs));
+
 
   ok('API login hydrates before redirecting', /await hydrateFromApi\(\)/.test(authSource));
   ok('partial hydration failure is reported', /hydration\.failed\.length/.test(authSource));
@@ -211,7 +217,7 @@ function workingApi() {
   ok('temporary passwords route to the change page', /pageUrl\('change-password'\)/.test(authSource));
   ok('change page verifies through /auth/me', /api\.me\(\)/.test(authSource));
   ok('fresh storage initialiser exists', /function initStorage/.test(dataJs));
-  ok('storage version marker exists', /DATA_VERSION = '6-qr'/.test(dataJs));
+  ok('storage version marker exists', /DATA_VERSION = '7-school-noblock'/.test(dataJs));
   ok('version mismatch wipes app data', /localStorage\.getItem\(STORAGE_KEYS\.dataVersion\) !== DATA_VERSION[\s\S]*?clearAllAppData\(\)/.test(dataJs));
   ok('collections start empty', /function emptyCollections/.test(dataJs) && !/getDemoStudentCohort/.test(dataJs));
   ok('no demo reset helper remains', !/function (?:resetDemoData|initMockData)/.test(dataJs));
@@ -225,7 +231,6 @@ function workingApi() {
   ok('coverage no longer lists a student create path', !/student create/.test(apiSrc));
 
   const syncedWrites = [
-    ['event create is wired', /function syncEventToServer/.test(sscJs)],
     ['event delete is wired', /function syncEventDeleteToServer/.test(sscJs)],
     ['kiosk manual check-in is wired', /api\.manualCheckIn\(/.test(kioskJs)],
   ];

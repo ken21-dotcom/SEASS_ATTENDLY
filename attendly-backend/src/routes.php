@@ -82,13 +82,40 @@ function attendly_route(string $path, string $method, array $ctx): array
             ];
         }],
 
+        // ── Weather ──
+        ['GET', '/weather', function () use ($auth, $ctx): array {
+            $auth->requireUser();
+            $config = $ctx['config'] ?? [];
+            $apiKey = $config['weather_api_key'] ?? '';
+            $apiUrl = $config['weather_api_url'] ?? 'https://api.openweathermap.org/data/2.5/weather';
+            $city = $_GET['city'] ?? null;
+            if ($city === null || $city === '') {
+                Response::fail('invalid_field', 'Query parameter "city" is required.', 422);
+            }
+            $ch = curl_init();
+            curl_setopt($ch, CURLOPT_URL, $apiUrl . '?q=' . urlencode($city) . '&appid=' . $apiKey . '&units=metric&lang=en');
+            curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
+            curl_setopt($ch, CURLOPT_TIMEOUT, 10);
+            $result = curl_exec($ch);
+            curl_close($ch);
+            if ($result === false) {
+                Response::fail('network_error', 'Could not reach the weather service.', 502);
+            }
+            $data = json_decode($result, true);
+            if ($data === null) {
+                Response::fail('invalid_response', 'The weather service returned an invalid response.', 502);
+            }
+            return $data;
+        }],
+
         // ── Auth ──
         ['POST', '/auth/login', function () use ($auth, $ctx): array {
             $body = Response::body();
             $email = Response::requireString($body, 'email');
             $ip = (string) ($_SERVER['REMOTE_ADDR'] ?? 'unknown');
-            $ctx['limiter']->consume('login-ip', $ip, 50, 60);
-            $ctx['limiter']->consume('login-account', strtolower(trim($email)), 50, 60);
+            $rl = $ctx['config']['rate_limits'] ?? [];
+            $ctx['limiter']->consume('login-ip', $ip, (int) ($rl['login_ip_per_minute'] ?? 200), 60);
+            $ctx['limiter']->consume('login-account', strtolower(trim($email)), (int) ($rl['login_account_per_minute'] ?? 50), 60);
             return $auth->login(
                 $email,
                 Response::requireString($body, 'password')
@@ -99,14 +126,15 @@ function attendly_route(string $path, string $method, array $ctx): array
             $body = Response::body();
             return $repo->registerStudent([
                 'firstName'       => Response::requireString($body, 'firstName'),
+                'middleName'      => (string) ($body['middleName'] ?? ''),
                 'lastName'        => Response::requireString($body, 'lastName'),
                 'studentIdNumber' => Response::requireString($body, 'studentIdNumber'),
                 'email'           => Response::requireString($body, 'email'),
                 'password'        => Response::requireString($body, 'password'),
-                'department'      => Response::requireString($body, 'department'),
+                'school'          => (string) ($body['school'] ?? $body['department'] ?? ''),
+                'department'      => (string) ($body['school'] ?? $body['department'] ?? ''),
                 'program'         => Response::requireString($body, 'program'),
                 'yearLevel'       => Response::requireString($body, 'yearLevel'),
-                'block'           => Response::requireString($body, 'block'),
             ]);
         }],
         ['POST', '/auth/verify-otp', function () use ($repo, $ctx): array {
@@ -124,7 +152,10 @@ function attendly_route(string $path, string $method, array $ctx): array
             return ['ok' => true];
         }],
         ['GET', '/auth/me', function () use ($auth): array {
-            return $auth->currentUser() ?? ['user' => null];
+            // Always the same shape: {user: object|null}. The signed-in branch
+            // used to return the user object directly, so every client had to
+            // guess which shape it received.
+            return ['user' => $auth->currentUser()];
         }],
         // Synchronizer token for state-changing requests. It requires a
         // signed-in session, so the client fetches it after login; login
@@ -153,8 +184,10 @@ function attendly_route(string $path, string $method, array $ctx): array
         ['POST', '/auth/reset-password', function () use ($repo, $ctx): array {
             $ctx['limiter']->consume('reset-password-ip', (string) ($_SERVER['REMOTE_ADDR'] ?? 'unknown'), 20, 900);
             $body = Response::body();
+            $email = Response::requireString($body, 'email');
+            $ctx['limiter']->consume('reset-password-account', strtolower(trim($email)), 10, 900);
             return $repo->resetPassword(
-                Response::requireString($body, 'email'),
+                $email,
                 Response::requireString($body, 'otp'),
                 Response::requireString($body, 'password')
             );
@@ -167,11 +200,14 @@ function attendly_route(string $path, string $method, array $ctx): array
             $status = query_string('status');
             $role   = query_string('role');
 
-            if ($status !== null || $role !== null) {
-                if ($viewer['role'] !== 'admin') {
-                    Response::fail('forbidden', 'Only administrators can filter user records.', 403);
-                }
+            // A status filter only narrows the rows a viewer already sees, so
+            // officers may use it too — the kiosk hydrates active students
+            // only. Role filters stay administrator-only.
+            if ($role !== null && $viewer['role'] !== 'admin') {
+                Response::fail('forbidden', 'Only administrators can filter user records.', 403);
+            }
 
+            if ($status !== null || $role !== null) {
                 $status = $status !== null ? strtolower($status) : null;
                 $role   = $role !== null ? strtolower($role) : null;
 
@@ -194,10 +230,11 @@ function attendly_route(string $path, string $method, array $ctx): array
                 $admin
             );
         }],
-        // Admin/SSC enrollment: capture happens in the browser, then each PNG
-        // is turned into a template by the local matching service.
+        // Administrator-only enrollment: capture happens in the browser, then
+        // each PNG is turned into a template by the local matching service.
+        // SSC officers may run the kiosk but must never modify biometric data.
         ['POST', '/users/enroll-fingerprint', function () use ($repo, $auth, $ctx): array {
-            $actor = $auth->requireRole(['admin', 'ssc-officer']);
+            $actor = $auth->requireRole(['admin']);
             $ctx['limiter']->consume('fingerprint-enroll-user', (string) $actor['id'], 60, 60);
             $body = Response::body();
             $images = $body['images'] ?? null;
@@ -234,6 +271,10 @@ function attendly_route(string $path, string $method, array $ctx): array
             $auth->requireRole(['admin']);
             $body = Response::body();
             return $repo->updateStudentProfile(Response::requireId($match, 'id'), $body);
+        }],
+        ['DELETE', '/users/:id/fingerprint', function () use ($repo, $auth, &$match): array {
+            $actor = $auth->requireRole(['admin']);
+            return $repo->resetFingerprint(Response::requireId($match, 'id'), $actor);
         }],
         ['POST', '/users/officers', function () use ($repo, $auth): array {
             $admin = $auth->requireRole(['admin']);
@@ -273,7 +314,8 @@ function attendly_route(string $path, string $method, array $ctx): array
                 'eventType'   => $body['eventType'] ?? 'mandatory',
                 'eventCategory' => $body['eventCategory'] ?? null,
                 'semester'    => $body['semester'] ?? 'N/A',
-                'targetDepartment' => $body['targetDepartment'] ?? null,
+                'targetSchool'     => $body['targetSchool'] ?? $body['targetDepartment'] ?? null,
+                'targetDepartment' => $body['targetSchool'] ?? $body['targetDepartment'] ?? null,
                 'attendanceType' => $body['attendanceType'] ?? 'single',
                 'description' => $body['description'] ?? null,
                 'checkoutOpenMinutes'  => $body['checkoutOpenMinutes']
@@ -293,6 +335,22 @@ function attendly_route(string $path, string $method, array $ctx): array
         }],
 
 // ── Attendance ──
+        // Student-owned paginated history. Kept separate from GET /attendance
+        // so the kiosk's unpaginated contract is not changed.
+        ['GET', '/me/attendance', function () use ($repo, $auth, $ctx): array {
+            $student = $auth->requireRole(['student']);
+            $sort = query_string('sort') ?? 'date_desc';
+            if (!in_array($sort, ['date_desc', 'date_asc'], true)) {
+                Response::fail('invalid_field', 'Query parameter "sort" must be date_desc or date_asc.', 422);
+            }
+            return $repo->listStudentAttendance(
+                (int) $student['id'],
+                query_int('page', 1, 1, 100000),
+                query_int('limit', 25, 1, 200),
+                $sort,
+                (int) ($ctx['config']['tunables']['late_grace_minutes'] ?? 15)
+            );
+        }],
         ['GET', '/attendance', function () use ($repo, $auth, $ctx): array {
             // Students only ever see their own rows; staff see everything
             // or one event.
@@ -321,7 +379,8 @@ function attendly_route(string $path, string $method, array $ctx): array
             return $repo->listAttendanceReport(
                 [
                     'eventId' => $eventId,
-                    'department' => query_string('department'),
+                    'school'     => query_string('school') ?? query_string('school') ?? query_string('department'),
+                'department' => query_string('school') ?? query_string('department'),
                     'program' => query_string('program'),
                     'yearLevel' => $yearLevel,
                     'semester' => $semester,
@@ -381,6 +440,22 @@ function attendly_route(string $path, string $method, array $ctx): array
         ['POST', '/reports/sanctions/notify', function () use ($repo, $auth): array {
             $admin = $auth->requireRole(['admin']);
             return $repo->notifySanctionedStudents($admin);
+        }],
+        // Student-owned paginated correction history and withdrawal.
+        ['GET', '/me/correction-requests', function () use ($repo, $auth): array {
+            $student = $auth->requireRole(['student']);
+            return $repo->listStudentCorrectionRequests(
+                (int) $student['id'],
+                query_int('page', 1, 1, 100000),
+                query_int('limit', 25, 1, 200)
+            );
+        }],
+        ['POST', '/me/correction-requests/:id/withdraw', function () use ($repo, $auth, &$match): array {
+            $student = $auth->requireRole(['student']);
+            return $repo->withdrawAttendanceCorrectionRequest(
+                (int) $student['id'],
+                Response::requireId($match, 'id')
+            );
         }],
         ['GET', '/attendance-corrections', function () use ($repo, $auth): array {
             $viewer = $auth->requireRole(['admin', 'ssc-officer', 'student']);
@@ -476,8 +551,7 @@ function attendly_route(string $path, string $method, array $ctx): array
         }],
         ['GET', '/audit-logs', function () use ($repo, $auth): array {
             $auth->requireRole(['admin', 'ssc-officer']);
-            $limit = isset($_GET['limit']) ? (int) $_GET['limit'] : 50;
-            return $repo->listAuditLogs($limit > 0 ? min($limit, 200) : 50);
+            return $repo->listAuditLogs(query_int('limit', 50, 1, 200));
         }],
 
         ['GET', '/stations', function () use ($repo, $auth): array {
@@ -594,6 +668,23 @@ function optional_body_string(array $body, string $key, int $maxLength): ?string
     }
 
     return $value;
+}
+
+/**
+ * Read an optional positive integer query parameter, clamped to a range.
+ */
+function query_int(string $key, int $default, int $min, int $max): int
+{
+    if (!array_key_exists($key, $_GET)) {
+        return $default;
+    }
+
+    $value = $_GET[$key];
+    if (!is_string($value) || !ctype_digit($value)) {
+        Response::fail('invalid_field', "Query parameter \"$key\" must be a positive whole number.", 422);
+    }
+
+    return max($min, min($max, (int) $value));
 }
 
 /**

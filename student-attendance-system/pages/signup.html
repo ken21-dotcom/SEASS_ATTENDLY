@@ -20,82 +20,23 @@
 
   <div class="auth-split">
     <button class="icon-button theme-toggle-fab" type="button" aria-label="Toggle theme" data-theme-toggle><i class="bi bi-moon" data-theme-icon></i></button>
-    <!-- Hero panel (carousel) — identical to the login screen; auth.js drives
-         it by class, so no per-page wiring is needed. -->
-    <div class="auth-hero">
-      <div class="auth-hero-slides">
-        <div class="auth-hero-slide active" style="background-image:url('../images/LOGIN4.webp')"></div>
-        <div class="auth-hero-slide" style="background-image:url('../images/LOGIN.webp')"></div>
-        <div class="auth-hero-slide" style="background-image:url('../images/LOGIN2.webp')"></div>
-        <div class="auth-hero-slide" style="background-image:url('../images/LOGIN3.webp')"></div>
-      </div>
-      <div class="auth-hero-content">
-        <!-- Slide 1 — primary content -->
-        <div class="auth-hero-slide-content active">
-          <h1>Track attendance<br>with <em>a single scan.</em></h1>
-          <p>Fast, reliable attendance tracking for campus events, built for the students and council officers of J.H. Cerilles State College.</p>
-          <div class="auth-hero-details">
-            <span class="auth-hero-detail"><i class="bi bi-qr-code-scan"></i> Secure attendance records</span>
-            <span class="auth-hero-detail"><i class="bi bi-lightning-charge"></i> Instant attendance logs</span>
-          </div>
-        </div>
-        <!-- Slide 2 -->
-        <div class="auth-hero-slide-content">
-          <h1>Enroll once,<br><em>check in fast.</em></h1>
-          <p>Sign in to view your attendance records, event updates, and student services.</p>
-          <div class="auth-hero-details">
-            <span class="auth-hero-detail"><i class="bi bi-check2-circle"></i> Automated event check-ins</span>
-          </div>
-        </div>
-        <!-- Slide 3 -->
-        <div class="auth-hero-slide-content">
-          <h1>Real-time<br><em>attendance tracking.</em></h1>
-          <p>Officers see live attendance dashboards as students check in — no more manual headcounts.</p>
-          <div class="auth-hero-details">
-            <span class="auth-hero-detail"><i class="bi bi-graph-up"></i> Live attendance analytics</span>
-            <span class="auth-hero-detail"><i class="bi bi-calendar-check"></i> Event scheduling</span>
-          </div>
-        </div>
-        <!-- Slide 4 -->
-        <div class="auth-hero-slide-content">
-          <h1>Secure,<br><em>transparent records.</em></h1>
-          <p>Each check-in is recorded in the attendance audit trail.</p>
-          <div class="auth-hero-details">
-            <span class="auth-hero-detail"><i class="bi bi-file-earmark-check"></i> Exportable attendance logs</span>
-            <span class="auth-hero-detail"><i class="bi bi-clock-history"></i> Audit trail history</span>
-          </div>
-        </div>
-      </div>
-      <!-- Carousel controls -->
-      <div class="auth-hero-controls" id="heroControls">
-        <div class="auth-hero-indicators">
-          <button class="auth-hero-progress active" data-slide="0" aria-label="Go to slide 1"><span class="auth-hero-track"><span class="auth-hero-progress-fill"></span></span></button>
-          <button class="auth-hero-progress" data-slide="1" aria-label="Go to slide 2"><span class="auth-hero-track"><span class="auth-hero-progress-fill"></span></span></button>
-          <button class="auth-hero-progress" data-slide="2" aria-label="Go to slide 3"><span class="auth-hero-track"><span class="auth-hero-progress-fill"></span></span></button>
-          <button class="auth-hero-progress" data-slide="3" aria-label="Go to slide 4"><span class="auth-hero-track"><span class="auth-hero-progress-fill"></span></span></button>
-        </div>
-        <span class="auth-hero-slide-label">Slide <span class="auth-hero-slide-num" id="slideNum"><span class="auth-hero-slide-num-inner current">01</span></span> / 04</span>
-        <div class="auth-hero-arrows">
-<button class="auth-hero-arrow" id="heroPrev" aria-label="Previous slide"><i class="bi bi-arrow-left"></i></button>
-        <button class="auth-hero-arrow" id="heroNext" aria-label="Next slide"><i class="bi bi-arrow-right"></i></button>
-        </div>
-      </div>
-    </div>
+    <!-- Hero panel (carousel) - rendered by auth-hero.js -->
+    <div class="auth-hero" id="authHero"></div>
 
     <!-- Form panel. Taller than the login panel, so it scrolls. -->
     <main id="main-content" class="auth-form-panel auth-form-panel--scroll">
       <div class="auth-form-brand">
-        <div class="auth-logo-badge"><i class="bi bi-person-bounding-box"></i></div>
+        <div class="auth-logo-badge"><i class="bi bi-fingerprint"></i></div>
         <span>Attendly</span>
       </div>
       <div class="auth-form-header">
-        <h2 id="signupFormTitle">Create your account</h2>
+        <h1 id="signupFormTitle" class="auth-page-h1">Create your account</h1>
         <p id="signupFormSubtitle">Register as a student to start checking in to campus events with a single scan.</p>
       </div>
       <form id="signupForm" class="auth-form" novalidate>
         <fieldset class="auth-form-section">
           <legend>Personal details</legend>
-        <div class="auth-form-row mb-3 auth-field-group">
+        <div class="auth-form-row auth-form-row--three mb-3 auth-field-group">
           <div>
             <label for="signup-first-name-field" class="form-label auth-label-uppercase">FIRST NAME</label>
             <div class="input-group">
@@ -103,6 +44,14 @@
               <input type="text" class="form-control" id="signup-first-name-field" name="firstName" autocomplete="given-name" placeholder="Juan" maxlength="100" required>
             </div>
             <div class="invalid-feedback" id="signup-first-name-error">First name is required.</div>
+          </div>
+          <div>
+            <label for="signup-middle-name-field" class="form-label auth-label-uppercase">MIDDLE NAME</label>
+            <div class="input-group">
+              <span class="input-group-text"><i class="bi bi-person"></i></span>
+              <input type="text" class="form-control" id="signup-middle-name-field" name="middleName" autocomplete="additional-name" placeholder="Santos" maxlength="100">
+            </div>
+            <div class="invalid-feedback" id="signup-middle-name-error">Middle name is too long.</div>
           </div>
           <div>
             <label for="signup-last-name-field" class="form-label auth-label-uppercase">LAST NAME</label>
@@ -125,13 +74,13 @@
         <fieldset class="auth-form-section">
           <legend>Academic details</legend>
         <div class="mb-3 auth-field-group">
-          <label for="signupDepartment" class="form-label auth-label-uppercase">DEPARTMENT</label>
+          <label for="signupSchool" class="form-label auth-label-uppercase">SCHOOL</label>
           <div class="input-group">
             <span class="input-group-text"><i class="bi bi-buildings"></i></span>
-            <select class="form-control auth-select" id="signupDepartment" name="department" required></select>
+            <select class="form-control auth-select" id="signupSchool" name="school" required></select>
             <span class="input-group-text auth-select-caret" aria-hidden="true"><i class="bi bi-chevron-down"></i></span>
           </div>
-          <div class="invalid-feedback" id="signupDepartment-error">Please select your department.</div>
+          <div class="invalid-feedback" id="signupSchool-error">Please select your school.</div>
         </div>
         <div class="auth-form-row mb-3 auth-field-group">
           <div>
@@ -153,23 +102,13 @@
             <div class="invalid-feedback" id="signupYear-error">Please select your year level.</div>
           </div>
         </div>
-        <div class="auth-form-row mb-3 auth-field-group">
-          <div>
-            <label for="signup-student-id-field" class="form-label auth-label-uppercase">STUDENT ID NUMBER</label>
-            <div class="input-group">
-              <span class="input-group-text"><i class="bi bi-person-vcard"></i></span>
-              <input type="text" class="form-control" id="signup-student-id-field" name="studentIdNumber" autocomplete="off" placeholder="e.g. 2024-00123" maxlength="30" required>
-            </div>
-            <div class="invalid-feedback" id="signup-student-id-error">Student ID number is required.</div>
+        <div class="mb-3 auth-field-group">
+          <label for="signup-student-id-field" class="form-label auth-label-uppercase">STUDENT ID NUMBER</label>
+          <div class="input-group">
+            <span class="input-group-text"><i class="bi bi-person-vcard"></i></span>
+            <input type="text" class="form-control" id="signup-student-id-field" name="studentIdNumber" autocomplete="off" placeholder="e.g. 2024-00123" maxlength="30" required>
           </div>
-          <div>
-            <label for="signup-block-field" class="form-label auth-label-uppercase">BLOCK</label>
-            <div class="input-group">
-              <span class="input-group-text"><i class="bi bi-people"></i></span>
-              <input type="text" class="form-control" id="signup-block-field" name="block" autocomplete="off" placeholder="e.g. A" maxlength="30" required>
-            </div>
-            <div class="invalid-feedback" id="signup-block-error">Block is required.</div>
-          </div>
+          <div class="invalid-feedback" id="signup-student-id-error">Student ID number is required.</div>
         </div>
         </fieldset>
         <fieldset class="auth-form-section">
@@ -181,7 +120,7 @@
             <input type="password" class="form-control" id="signup-password-field" name="password" autocomplete="new-password" placeholder="Password" required>
             <button type="button" class="input-group-text auth-password-toggle" aria-label="Show password" aria-pressed="false"><i class="bi bi-eye"></i></button>
           </div>
-          <div class="invalid-feedback" id="signup-password-error">Password must be at least 8 characters.</div>
+          <div class="invalid-feedback" id="signup-password-error">Use 10+ characters with upper and lower case, a number and a symbol.</div>
           <!-- Strength readout. aria-live so the level is announced as it
                changes; the label text names the level, not just the colour. -->
           <div class="auth-strength" id="signupStrength" data-level="0">
@@ -191,7 +130,7 @@
               <span class="auth-strength-bar"></span>
               <span class="auth-strength-bar"></span>
             </div>
-            <span class="auth-strength-label" id="signupStrengthLabel" aria-live="polite">8+ characters required with a letter and number</span>
+            <span class="auth-strength-label" id="signupStrengthLabel" aria-live="polite">10+ characters, upper and lower case, a number and a symbol</span>
           </div>
         </div>
         <div class="mb-3 auth-field-group auth-field-tight">
@@ -246,12 +185,13 @@
     </main>
   </div>
 
-  <div id="toastContainer" class="position-fixed top-0 end-0 p-3" style="z-index: 1090; margin-top: 80px;"></div>
+  <div id="toastContainer" class="position-fixed top-0 end-0 p-3" style="z-index: 1090;"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
   <script src="../js/api.js"></script>
   <script src="../js/data.js"></script>
-  <script src="../js/auth.js?v=6"></script>
-  <script src="../js/ui.js?v=4"></script>
+  <script src="../js/auth-hero.js?v=5"></script>
+  <script src="../js/auth.js?v=14"></script>
+  <script src="../js/ui.js?v=8"></script>
 </body>
 </html>

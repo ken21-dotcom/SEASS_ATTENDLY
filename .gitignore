@@ -34,3 +34,21 @@ attendly-backend/config/config.php
 
 # Generated scratch file from tools/run-checks.js
 .syntax-check.tmp.js
+
+# Generated browser-audit screenshots and reports.
+ui-audit/
+*.bak
+
+# My Skills: begin
+# DESIGN.md
+# My Skills: end
+
+# Local configuration backups: they hold live secrets and must never be committed.
+*.backup
+attendly-backend/config/config.php.*
+
+backup_*.sql
+.claude/
+
+backup_*.sql
+.claude/

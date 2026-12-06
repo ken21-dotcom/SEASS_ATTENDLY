@@ -22,7 +22,23 @@ final class Mailer
         }
 
         $config = require __DIR__ . '/../config/config.php';
-        
+
+        // Local development usually has no SMTP account. Instead of failing
+        // registration (and rolling the new account back), write the message
+        // to .dev-logs/mail.log so the OTP can still be read and tested.
+        $appEnv   = (string) ($config['app']['env'] ?? 'development');
+        $smtpUser = trim((string) ($config['smtp_user'] ?? ''));
+        $smtpPass = trim((string) ($config['smtp_pass'] ?? ''));
+        $placeholder = static function (string $value): bool {
+            $value = strtolower($value);
+            return $value === '' || str_contains($value, 'your-') || str_contains($value, 'example.com');
+        };
+        if ($appEnv === 'development' && ($placeholder($smtpUser) || $placeholder($smtpPass))) {
+            self::writeDevelopmentMail($to, $subject, $htmlBody);
+            error_log("[mailer] development mode: SMTP not configured; message for {$to} written to .dev-logs/mail.log");
+            return true;
+        }
+
         $mail = new PHPMailer(true);
 
         try {
@@ -53,6 +69,34 @@ final class Mailer
             error_log("[PHPMailer Error] Message could not be sent. Mailer Error: {$mail->ErrorInfo}");
             return false;
         }
+    }
+
+    /**
+     * Append a plain-text copy of an outbound email to the shared dev log.
+     * Only used when app.env is development and SMTP is unconfigured.
+     */
+    private static function writeDevelopmentMail(string $to, string $subject, string $htmlBody): void
+    {
+        $dir = dirname(__DIR__, 2) . '/.dev-logs';
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0775, true);
+        }
+
+        $text = str_replace(['<br>', '<br/>', '</p>', '</div>', '</td>', '</tr>'], "\n", $htmlBody);
+        $text = html_entity_decode(strip_tags($text), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $text = preg_replace("/[ \t]+/", ' ', $text) ?? $text;
+        $text = preg_replace("/\n{3,}/", "\n\n", $text) ?? $text;
+
+        $entry = sprintf(
+            "[%s]\nTo: %s\nSubject: %s\n%s\n%s\n",
+            date('c'),
+            $to,
+            $subject,
+            trim($text),
+            str_repeat('-', 72)
+        );
+
+        @file_put_contents($dir . '/mail.log', $entry, FILE_APPEND | LOCK_EX);
     }
 
     public static function sendOtpEmail(string $to, string $otp): bool

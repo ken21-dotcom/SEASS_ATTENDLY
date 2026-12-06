@@ -81,7 +81,7 @@ ok('student deactivate/reactivate call the status API',
 ok('local deleteStudent handler is gone', !adminStudentsJs.includes('function deleteStudent'));
 ok('pending rows are excluded from the main student list',
   adminStudentsJs.includes("!== 'pending'"));
-ok('main student table has seven columns', adminStudentsJs.includes('colspan: 7'));
+ok('main student table has six columns', adminStudentsJs.includes('colspan: 6'));
 
 console.log('\nAdmin officer creation');
 
@@ -116,8 +116,9 @@ ok('no SSC page or script links to the deleted officer page',
   officerPageRefs.map((file) => path.relative(SYS, file)).join(','));
 ok('SSC student page has no Add Student modal', !sscStudentsHtml.includes('id="addStudentModal"'));
 ok('SSC student page has no Add Student form', !sscStudentsHtml.includes('id="addStudentForm"'));
-ok('SSC student page has a fingerprint Actions column', sscStudentsHtml.includes('<th>Actions</th>'));
-ok('SSC student table has six columns', sscJs.includes('colspan: 6'));
+ok('SSC student page has a read-only Fingerprint column',
+  sscStudentsHtml.includes('<th>Fingerprint</th>') && !sscStudentsHtml.includes('<th>Actions</th>'));
+ok('SSC student table has five columns', sscJs.includes('colspan: 5'));
 ok('SSC deleteUser handler is gone', !sscJs.includes('function deleteUser'));
 ok('SSC officer table handler is gone', !sscJs.includes('loadOfficersTable'));
 ok('SSC officer form handler is gone', !sscJs.includes('addOfficerForm'));

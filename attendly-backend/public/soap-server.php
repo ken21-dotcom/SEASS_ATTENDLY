@@ -71,7 +71,7 @@ function getStudentAttendance($studentId)
             ];
         }
 
-        return $result;
+       return (object) ['return' => (object) ['record' => array_map(static fn (array $r): object => (object) $r, $result)]];
     } catch (Throwable $e) {
         error_log('ATTENDLY SOAP database error: ' . $e->getMessage());
         throw new SoapFault('Server', 'Internal error');

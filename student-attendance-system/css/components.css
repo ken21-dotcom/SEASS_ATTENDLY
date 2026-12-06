@@ -1,0 +1,235 @@
+/*
+ * Attendly design-system components (UI Blueprint sections 3.1, 3.4, 3.8).
+ * Prefix: ds-. Tokens below are the locked values from the blueprint.
+ * Do not change them without a design decision.
+ */
+
+:root {
+  --ds-primary: #0d6efd;          /* Deep Blue: primary actions */
+  --ds-primary-hover: #0b5ed7;
+  --ds-danger: #dc3545;           /* red: destructive actions */
+  --ds-danger-hover: #bb2d3b;
+  --ds-neutral: #6c757d;          /* secondary outline */
+  --ds-focus: #0d6efd;
+  --ds-surface: #ffffff;
+  --ds-text: #212529;
+  --ds-text-muted: #5c636a;
+  --ds-border: #adb5bd;
+  --ds-scrim: rgba(0, 0, 0, 0.45);
+
+  --ds-success-bg: #d1e7dd;  --ds-success-fg: #0f5132;
+  --ds-warning-bg: #fff3cd;  --ds-warning-fg: #664d03;
+  --ds-danger-bg: #f8d7da;   --ds-danger-fg: #842029;
+  --ds-info-bg: #cff4fc;     --ds-info-fg: #055160;
+  --ds-neutral-bg: #e9ecef;  --ds-neutral-fg: #495057;
+}
+
+[data-theme="dark"] {
+  --ds-surface: #1e2530;
+  --ds-text: #e9ecef;
+  --ds-text-muted: #adb5bd;
+  --ds-border: #6c757d;
+  --ds-success-bg: #0f3d2a;  --ds-success-fg: #a3e4c1;
+  --ds-warning-bg: #4a3b0c;  --ds-warning-fg: #ffe69c;
+  --ds-danger-bg: #4b1c22;   --ds-danger-fg: #f1aeb5;
+  --ds-info-bg: #053a44;     --ds-info-fg: #9eeaf9;
+  --ds-neutral-bg: #343a40;  --ds-neutral-fg: #dee2e6;
+}
+
+/* ── Button hierarchy (3.8) ─────────────────────────────────────────── */
+
+.ds-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 40px;
+  padding: 0.5rem 1rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.ds-btn:focus-visible {
+  outline: 3px solid var(--ds-focus);
+  outline-offset: 2px;
+}
+
+.ds-btn:disabled,
+.ds-btn[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Primary: solid Deep Blue. */
+.ds-btn--primary {
+  background: var(--ds-primary);
+  color: #ffffff;
+}
+.ds-btn--primary:hover:not(:disabled) { background: var(--ds-primary-hover); }
+
+/* Secondary: outline, neutral. */
+.ds-btn--secondary {
+  background: transparent;
+  color: var(--ds-text);
+  border-color: var(--ds-neutral);
+}
+.ds-btn--secondary:hover:not(:disabled) { background: var(--ds-neutral-bg); }
+
+/* Row-level destructive trigger: outline red. */
+.ds-btn--danger-outline {
+  background: transparent;
+  color: var(--ds-danger);
+  border-color: var(--ds-danger);
+}
+.ds-btn--danger-outline:hover:not(:disabled) { background: var(--ds-danger-bg); }
+
+/* Modal confirm for a destructive action: solid red. */
+.ds-btn--danger {
+  background: var(--ds-danger);
+  color: #ffffff;
+}
+.ds-btn--danger:hover:not(:disabled) { background: var(--ds-danger-hover); }
+
+/* Reset and clear: text link. */
+.ds-btn--link {
+  min-height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ds-primary);
+  text-decoration: underline;
+}
+
+/* ── Unified status badge (3.4) ─────────────────────────────────────── */
+
+.ds-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.ds-badge--success { background: var(--ds-success-bg); color: var(--ds-success-fg); }
+.ds-badge--warning { background: var(--ds-warning-bg); color: var(--ds-warning-fg); }
+.ds-badge--danger  { background: var(--ds-danger-bg);  color: var(--ds-danger-fg); }
+.ds-badge--info    { background: var(--ds-info-bg);    color: var(--ds-info-fg); }
+.ds-badge--neutral { background: var(--ds-neutral-bg); color: var(--ds-neutral-fg); }
+
+/* ── Consequence modal (3.1) ────────────────────────────────────────── */
+
+.ds-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1080;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: var(--ds-scrim);
+}
+
+.ds-modal {
+  width: min(480px, 100%);
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+  padding: 1.5rem;
+  border-radius: 12px;
+  background: var(--ds-surface);
+  color: var(--ds-text);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.25);
+}
+
+/* 1. Action-named title */
+.ds-modal__title {
+  margin: 0 0 0.75rem;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+/* 2. Before → after summary */
+.ds-modal__change {
+  margin: 0 0 0.5rem;
+  font-weight: 600;
+}
+
+/* 3. Impact counts from the preview request */
+.ds-modal__impact {
+  margin: 0 0 0.5rem;
+  padding-left: 1.1rem;
+  color: var(--ds-text-muted);
+}
+
+/* Locked warning text, shown only when the preview supplies real values */
+.ds-modal__warning {
+  margin: 0.5rem 0;
+  padding: 0.6rem 0.75rem;
+  border-left: 4px solid var(--ds-danger);
+  border-radius: 6px;
+  background: var(--ds-danger-bg);
+  color: var(--ds-danger-fg);
+}
+
+/* 4. Reversibility line */
+.ds-modal__reversibility {
+  margin: 0.75rem 0;
+  font-size: 0.875rem;
+  color: var(--ds-text-muted);
+}
+
+/* 5. Required reason (deny, deactivate) */
+.ds-modal__field label {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-weight: 600;
+}
+
+.ds-modal__field textarea {
+  width: 100%;
+  min-height: 88px;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--ds-border);
+  border-radius: 8px;
+  background: var(--ds-surface);
+  color: var(--ds-text);
+  font: inherit;
+}
+
+.ds-modal__field textarea:focus-visible {
+  outline: 3px solid var(--ds-focus);
+  outline-offset: 1px;
+}
+
+.ds-modal__help {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.8125rem;
+  color: var(--ds-text-muted);
+}
+
+/* Actions: Cancel first, confirm last. Cancel is the default focus. */
+.ds-modal__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1.25rem;
+}
+
+.ds-modal__actions .ds-btn {
+  min-width: 120px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-btn { transition: none; }
+}

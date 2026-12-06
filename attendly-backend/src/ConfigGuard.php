@@ -1,16 +1,12 @@
 <?php
 /**
- * ATTENDLY — Configuration guard
+ * ATTENDLY – Configuration guard
  *
- * config/config.php falls back to public development defaults when an
- * environment variable is missing. Those defaults are fine on a laptop but
- * catastrophic in production: the fingerprint matching service is protected
- * only by a shared key, so shipping with the default key means anyone can
- * submit arbitrary scans.
- *
- * This guard runs at bootstrap and refuses to serve a request when a
- * security-critical value is still a known-public default. It never edits
- * config.php; it only inspects the array the loader already produced.
+ * Security-critical secrets must come from the environment. This guard runs
+ * at bootstrap and refuses to serve a request when a secret is missing, too
+ * short, or equal to a value that is public, documented, or previously
+ * committed to the repository. It never edits config.php; it only inspects
+ * the array the loader already produced.
  */
 
 declare(strict_types=1);
@@ -19,34 +15,50 @@ namespace Attendly;
 
 final class ConfigGuard
 {
-    /** The documented development key, published in tools/matching-service/README.md. */
-    private const PUBLIC_DEV_MATCHING_KEY = 'attendly-dev-key';
+    /** Minimum length for shared secrets (HMAC and matching-service keys). */
+    private const MIN_SECRET_LENGTH = 32;
+
+    /**
+     * Values that must never be accepted at runtime. Includes the documented
+     * development key, the placeholder shipped in config.example.php, and the
+     * literals that were previously hardcoded in config.php (now leaked).
+     */
+    private const KNOWN_BAD_SECRETS = [
+        'attendly-dev-key',
+        'seass-defense-2026',
+        '1e79e518fa3cef81ef7921b8b0d50866c9414c950e05d45b91fc675a102242a4',
+        // ✅ FIX: Add current test defaults from config.php
+        'test-matching-key-12345678901234567890',
+        'test-qr-hmac-secret-12345678901234567890',
+        // Fallback that used to ship inside config.php for the SOAP service.
+        'attendly-secret-soap-token-2026',
+    ];
 
     /**
      * @param array<string,mixed> $config the assembled config array
-     * @throws \RuntimeException naming the missing environment variable
+     * @throws \RuntimeException naming the offending environment variable
      */
     public static function assertSecure(array $config): void
     {
         $problems = [];
 
-        $matchingKey = trim((string) ($config['matching']['key'] ?? ''));
-        if ($matchingKey === '') {
-            $problems[] = 'MATCHING_KEY is not set (config matching.key is empty).'
-                . ' Set it in the environment before starting the API.';
-        } elseif (hash_equals(self::PUBLIC_DEV_MATCHING_KEY, $matchingKey)) {
-            $problems[] = 'MATCHING_KEY is still the public development default "'
-                . self::PUBLIC_DEV_MATCHING_KEY . '".'
-                . ' Set MATCHING_KEY to a private value shared with the matching service.';
-        }
+        self::checkSecret(
+            $problems,
+            'MATCHING_KEY',
+            (string) ($config['matching']['key'] ?? '')
+        );
 
-        $qrSecret = trim((string) ($config['qr_hmac_secret'] ?? ''));
-        if ($qrSecret === '') {
-            $problems[] = 'QR_HMAC_SECRET is not set (config qr_hmac_secret is empty).';
-        } elseif (hash_equals(self::PUBLIC_DEV_MATCHING_KEY, $qrSecret)) {
-            $problems[] = 'QR_HMAC_SECRET is still the public development default.'
-                . ' Set QR_HMAC_SECRET to a long random value.';
-        }
+        self::checkSecret(
+            $problems,
+            'QR_HMAC_SECRET',
+            (string) ($config['qr_hmac_secret'] ?? '')
+        );
+
+        self::checkSecret(
+            $problems,
+            'ATTENDLY_SOAP_TOKEN',
+            (string) ($config['soap_api_token'] ?? '')
+        );
 
         // SMTP is allowed to be unset during local development: the mailer
         // skips @example.test recipients and a missing password only fails
@@ -63,6 +75,35 @@ final class ConfigGuard
             throw new \RuntimeException(
                 'Insecure configuration: ' . implode(' ', $problems)
             );
+        }
+    }
+
+    /**
+     * @param list<string> $problems
+     */
+    private static function checkSecret(array &$problems, string $name, string $value): void
+    {
+        $value = trim($value);
+
+        if ($value === '') {
+            $problems[] = $name . ' is not set. Export it in the environment before starting the API.';
+            return;
+        }
+
+        foreach (self::KNOWN_BAD_SECRETS as $bad) {
+            if (hash_equals($bad, $value)) {
+                $problems[] = $name . ' is a public, documented, or previously leaked value. Rotate it and set a new random value.';
+                return;
+            }
+        }
+
+        if (str_starts_with($value, 'change-this') || str_starts_with($value, 'test-')) {
+            $problems[] = $name . ' still contains an example or test placeholder.';
+            return;
+        }
+
+        if (strlen($value) < self::MIN_SECRET_LENGTH) {
+            $problems[] = $name . ' must be at least ' . self::MIN_SECRET_LENGTH . ' characters.';
         }
     }
 }

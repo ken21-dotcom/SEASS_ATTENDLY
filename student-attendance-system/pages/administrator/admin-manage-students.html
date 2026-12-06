@@ -10,6 +10,7 @@
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css" rel="stylesheet">
   <link href="../../css/styles.css" rel="stylesheet">
   <link href="../../css/dark-style.css" rel="stylesheet">
+  <link href="../../css/components.css" rel="stylesheet">
 </head>
 <body class="role-dashboard-page dashboard-hover-accent">
   <a href="#main-content" class="visually-hidden focusable">Skip to main content</a>
@@ -48,9 +49,9 @@
         </div>
         <div class="data-table-wrapper">
           <table class="table mb-0">
-            <thead><tr><th>Name</th><th>Student ID</th><th>Email</th><th>Program / Year</th><th>Actions</th></tr></thead>
+            <thead><tr><th>Name</th><th>Student ID</th><th>Email</th><th>Email status</th><th>Program / Year</th><th>Actions</th></tr></thead>
             <tbody id="pendingRegistrationsBody">
-              <tr><td colspan="5" class="text-center text-muted py-4">Loading pending registrations…</td></tr>
+              <tr><td colspan="6" class="text-center text-muted py-4">Loading pending registrations…</td></tr>
             </tbody>
           </table>
         </div>
@@ -61,11 +62,10 @@
           <h3>All Students</h3>
         </div>
         <div class="student-filter-bar">
-          <select id="filterDepartment" class="form-select" aria-label="Filter by department"></select>
+          <select id="filterSchool" class="form-select" aria-label="Filter by school"></select>
           <select id="filterCourse" class="form-select" aria-label="Filter by course"></select>
           <select id="filterYear" class="form-select" aria-label="Filter by year level"></select>
           <select id="filterFingerprintEnrollment" class="form-select" aria-label="Filter by fingerprint enrollment"></select>
-          <select id="filterBlock" class="form-select" aria-label="Filter by block"></select>
           <div class="student-filter-search">
             <i class="bi bi-search search-icon"></i>
             <input id="studentSearch" class="form-control" type="search" placeholder="Search name, ID or email…" aria-label="Search students">
@@ -74,7 +74,7 @@
         </div>
         <div class="data-table-wrapper">
           <table class="table mb-0">
-            <thead><tr><th>Name</th><th>Student ID</th><th>Email</th><th>Year Level</th><th>Block</th><th>Status</th><th>Actions</th></tr></thead>
+            <thead><tr><th>Name</th><th>Student ID</th><th>Email</th><th>Year Level</th><th>Status</th><th>Actions</th></tr></thead>
             <tbody id="studentTableBody"></tbody>
           </table>
         </div>
@@ -94,6 +94,8 @@
   <script src="../../vendor/@digitalpersona/core/dist/es5.bundles/index.umd.js"></script>
   <script src="../../vendor/@digitalpersona/devices/dist/es5.bundles/index.umd.js"></script>
   <script src="../../js/fingerprint-enrollment.js"></script>
+  <script src="../../js/components/status-badge.js"></script>
+  <script src="../../js/components/consequence-modal.js"></script>
   <script src="../../js/administrator-panel.js"></script>
 
 
@@ -110,7 +112,7 @@
               <div class="mb-3"><label class="form-label" for="editStudentName">Full name</label><input type="text" class="form-control" id="editStudentName" required></div>
               <div class="mb-3"><label class="form-label" for="editStudentEmail">Email</label><input type="email" class="form-control" id="editStudentEmail" required></div>
               <div class="row">
-                <div class="col-md-6 mb-3"><label class="form-label" for="editStudentDepartment">Department</label><select id="editStudentDepartment" class="form-select"></select></div>
+                <div class="col-md-6 mb-3"><label class="form-label" for="editStudentDepartment">School</label><select id="editStudentSchool" class="form-select"></select></div>
                 <div class="col-md-6 mb-3"><label class="form-label" for="editStudentCourse">Course</label><select id="editStudentCourse" class="form-select"></select></div>
               </div>
               <div class="mb-3"><label class="form-label" for="editStudentYear">Year level</label><select id="editStudentYear" class="form-select"></select></div>

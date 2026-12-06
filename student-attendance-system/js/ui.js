@@ -2,8 +2,8 @@
    UI Utilities — toast notifications, theme, formatting, badges
    ------------------------------------------------------------
    Shared across all pages. Provides toast popups, dark/light
-   theme toggling, date formatting, severity badges, and
-   empty-state helpers. The escapeHtml function is critical
+   theme toggling, date formatting, and empty-state helpers.
+   The escapeHtml function is critical
    for XSS prevention — always use it before injecting user
    data into innerHTML.
    ============================================================ */
@@ -87,38 +87,116 @@ if (typeof document !== 'undefined') {
  * Display a toast notification. Falls back to a plain DOM
  * element when Bootstrap's JS is unavailable.
  *
+ * A persistent toast is kept in sessionStorage and replayed once on each
+ * page load until it is dismissed. Enrollment errors use it so the student
+ * record cannot be left half-enrolled without the operator noticing.
+ *
  * @param {'success'|'error'|'info'|'warning'} type
  * @param {string} message — plain text (not HTML)
+ * @param {{persistent?: boolean}} [options]
  */
-function showToast(type, message) {
+const PERSISTENT_TOAST_KEY = 'attendly:persistent-toast';
+
+function readPersistentToast() {
+  try {
+    const raw = sessionStorage.getItem(PERSISTENT_TOAST_KEY);
+    if (!raw) return null;
+    const record = JSON.parse(raw);
+    return record && typeof record.message === 'string' && record.message ? record : null;
+  } catch (error) {
+    return null;
+  }
+}
+
+/** Clear the stored toast; with a record, only clear that exact message. */
+function clearPersistentToast(record) {
+  try {
+    if (!record) {
+      sessionStorage.removeItem(PERSISTENT_TOAST_KEY);
+      return;
+    }
+    const stored = readPersistentToast();
+    if (stored && stored.type === record.type && stored.message === record.message) {
+      sessionStorage.removeItem(PERSISTENT_TOAST_KEY);
+    }
+  } catch (error) {
+    // Storage can be disabled; the on-screen toast is still visible.
+  }
+}
+
+function showToast(type, message, options) {
   const container = document.getElementById('toastContainer');
   if (!container) return;
 
+  const persistent = Boolean(options && options.persistent);
+  const record = persistent ? { type: type, message: message } : null;
+  if (persistent) {
+    try {
+      sessionStorage.setItem(PERSISTENT_TOAST_KEY, JSON.stringify(record));
+    } catch (error) {
+      // Private mode may block storage; an undismissed toast stays visible.
+    }
+  }
+
+  // Accept both 'error' and 'danger': callers sometimes send 'danger', which
+  // fell through to the neutral info variant and rendered a white toast.
+  const isError = type === 'error' || type === 'danger';
   const variantClass = type === 'success' ? 'toast-success'
-                     : type === 'error'   ? 'toast-error'
+                     : isError            ? 'toast-error'
                      : 'toast-info';
+  const iconClass = type === 'success' ? 'bi-check-circle-fill'
+                  : isError            ? 'bi-exclamation-triangle-fill'
+                  : 'bi-info-circle-fill';
+  const autoHideMs = isError ? 5000 : 3000;
 
   const toastEl = document.createElement('div');
   toastEl.className = `toast align-items-center border-0 ${variantClass}`;
-  toastEl.setAttribute('role', 'alert');
+  toastEl.setAttribute('role', isError ? 'alert' : 'status');
   toastEl.style.marginBottom = '0.5rem';
+  if (persistent) {
+    toastEl.classList.add('toast-persistent');
+    toastEl.setAttribute('data-autohide', 'false');
+    toastEl.setAttribute('data-delay', '0');
+  }
   toastEl.innerHTML = `
     <div class="d-flex">
-      <div class="toast-body">${escapeHtml(message)}</div>
+      <div class="toast-body"><i class="bi ${iconClass} toast-icon" aria-hidden="true"></i><span>${escapeHtml(message)}</span></div>
       <button type="button" class="btn-close me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
     </div>
   `;
   container.appendChild(toastEl);
   if (window.bootstrap && window.bootstrap.Toast) {
-    const toast = new window.bootstrap.Toast(toastEl, { delay: 3000 });
+    const toast = new window.bootstrap.Toast(toastEl, {
+      delay: persistent ? 0 : autoHideMs,
+      autohide: !persistent,
+    });
     toast.show();
-    toastEl.addEventListener('hidden.bs.toast', () => toastEl.remove());
+    toastEl.addEventListener('hidden.bs.toast', () => {
+      if (persistent) clearPersistentToast(record);
+      toastEl.remove();
+    });
     return;
   }
 
   // Keep feedback working when the optional Bootstrap CDN is unavailable.
   toastEl.style.cssText += 'display:block;padding:0.75rem 1rem;border-radius:0.375rem;';
-  window.setTimeout(() => toastEl.remove(), 3000);
+  if (persistent) {
+    toastEl.querySelector('.btn-close').addEventListener('click', () => clearPersistentToast(record));
+  } else {
+    window.setTimeout(() => toastEl.remove(), autoHideMs);
+  }
+}
+
+function replayPersistentToast() {
+  const record = readPersistentToast();
+  if (!record) return;
+  showToast(record.type || 'error', record.message, { persistent: true });
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', replayPersistentToast, { once: true });
+} else {
+  replayPersistentToast();
 }
 
 /* ============================================================
@@ -550,39 +628,6 @@ function formatDate(dateStr) {
 }
 
 /**
- * Return the severity badge HTML for a sanction level.
- * @param {'warning'|'probation'|'suspension'} severity
- * @returns {string} innerHTML for a <span class="badge …">
- */
-function severityBadge(severity) {
-  const classMap = {
-    warning:    'badge-warning-severity',
-    probation:  'badge-probation-severity',
-    suspension: 'badge-suspension-severity',
-  };
-  const cls = classMap[severity] || 'bg-secondary';
-  const label = severity.charAt(0).toUpperCase() + severity.slice(1);
-  return `<span class="badge ${cls}">${escapeHtml(label)}</span>`;
-}
-
-/**
- * Format a sanction row for display. Pending recommendations carry the
- * internal `r<id>` key used by the review endpoint, while finalized records
- * have numeric IDs. The UI shows stable public labels in both cases.
- *
- * @param {{id: (string|number), status?: string}} sanction
- * @returns {string} e.g. "REC_002" or "SAN_014"
- */
-function sanctionPublicId(sanction) {
-  const raw = String(sanction && sanction.id != null ? sanction.id : '');
-  const match = raw.match(/^r?(\d+)$/);
-  if (!match) return raw || '—';
-  const label = match[1].padStart(3, '0');
-  const isRecommendation = raw.startsWith('r') || (sanction && sanction.status === 'pending-review');
-  return (isRecommendation ? 'REC_' : 'SAN_') + label;
-}
-
-/**
  * Show or hide an empty-state container based on whether
  * data is present.
  *
@@ -699,7 +744,7 @@ function initGroupedStudentList(opts) {
       department: deptSel   ? deptSel.value  : '',
       course:     courseSel ? courseSel.value : '',
       yearLevel:  yearSel   ? yearSel.value  : '',
-      block:      blockSel  ? blockSel.value : '',
+      
       fingerprintEnrollment: enrollmentSel ? enrollmentSel.value : '',
       query:      searchEl  ? searchEl.value : '',
     };
@@ -853,6 +898,9 @@ function initOrgModalSelects(deptId, courseId, yearId, initial, options) {
   const settings  = options || {};
   const taxonomy  = getStudentOrgTaxonomy();
   const allowUnassigned = settings.includeUnassigned !== false;
+  // Auth fields are narrow enough that the trailing ellipsis is clipped, so the
+  // signup screen opts out. Dashboard pickers keep their original labels.
+  const placeholderSuffix = settings.omitPlaceholderEllipsis ? '' : '…';
   const initOrg   = normalizeStudentOrg({
     department: init.department,
     program: init.course || init.program,
@@ -861,7 +909,7 @@ function initOrgModalSelects(deptId, courseId, yearId, initial, options) {
 
   function fillDepartment(value) {
     if (!deptSel) return;
-    deptSel.innerHTML = '<option value="">Select department…</option>' +
+    deptSel.innerHTML = `<option value="">Select department${placeholderSuffix}</option>` +
       taxonomy.departments.filter(d => allowUnassigned || d !== UNASSIGNED)
         .map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('') +
       (allowUnassigned ? `<option value="${UNASSIGNED}">${UNASSIGNED}</option>` : '');
@@ -874,7 +922,7 @@ function initOrgModalSelects(deptId, courseId, yearId, initial, options) {
       ? (department === UNASSIGNED ? [UNASSIGNED] : (taxonomy.coursesByDept[department] || []))
           .filter(course => allowUnassigned || course !== UNASSIGNED)
       : [];
-    const placeholder = department ? 'Select course…' : 'Select department first';
+    const placeholder = department ? `Select course${placeholderSuffix}` : 'Select department first';
     courseSel.innerHTML = `<option value="">${placeholder}</option>` +
       courses.map(course => {
         const label = course === UNASSIGNED ? UNASSIGNED : programLabel(course);
@@ -885,7 +933,7 @@ function initOrgModalSelects(deptId, courseId, yearId, initial, options) {
 
   function fillYear(value) {
     if (!yearSel) return;
-    yearSel.innerHTML = '<option value="">Select year…</option>' +
+    yearSel.innerHTML = `<option value="">Select year${placeholderSuffix}</option>` +
       taxonomy.yearLevels.filter(y => allowUnassigned || y !== UNASSIGNED)
         .map(y => `<option value="${escapeHtml(y)}">${escapeHtml(getStudentYearLabel(y))}</option>`).join('');
     yearSel.value = value || '';
@@ -1081,4 +1129,27 @@ function initGlobalSearch(links) {
       input.focus();
     });
   }
+}
+
+/**
+ * Shared password policy, mirrored by Validator::password() in the API.
+ * One definition keeps signup, reset and change-password from drifting.
+ *
+ * @param {string} value
+ * @returns {{length:boolean, upper:boolean, lower:boolean, number:boolean, symbol:boolean}}
+ */
+function passwordPolicy(value) {
+  var text = String(value || '');
+  return {
+    length: text.length >= 10,
+    upper: /[A-Z]/.test(text),
+    lower: /[a-z]/.test(text),
+    number: /[0-9]/.test(text),
+    symbol: /[^A-Za-z0-9]/.test(text)
+  };
+}
+
+function isStrongPassword(value) {
+  var checks = passwordPolicy(value);
+  return checks.length && checks.upper && checks.lower && checks.number && checks.symbol;
 }

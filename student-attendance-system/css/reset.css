@@ -7,6 +7,11 @@
 }
 
 html {
+  /* rem stays anchored at the browser's 16px base. The compact scale is
+     applied through --font-size-base on the body, and the shared label /
+     table tokens are pinned to 14px, so reducing the root here would only
+     shrink already-small metadata below the readable floor. */
+  font-size: 100%;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -16,8 +21,9 @@ body {
   font-family: var(--font-sans);
   margin: 0;
   padding: 0;
-  font-size: 16px;
-  line-height: 1.55;
+  /* Fluid: 15px on wide screens, 14px on a 1366px laptop. */
+  font-size: var(--font-size-base);
+  line-height: 1.5;
   color: var(--color-text-primary);
   background: var(--color-bg-app);
   -webkit-font-smoothing: antialiased;
@@ -25,7 +31,7 @@ body {
 }
 
 /* Default app background */
-body:not(.student-dashboard-page):not(.student-subpage-page):not(.role-dashboard-page):not(.kiosk-page) {
+body:not(.student-dashboard-page):not(.student-subpage-page):not(.role-dashboard-page):not(.kiosk-page):not(.auth-page) {
   background: var(--color-bg-app);
 }
 
@@ -211,12 +217,30 @@ body:not(.student-dashboard-page):not(.student-subpage-page):not(.role-dashboard
   outline-offset: -2px;
 }
 
-/* Toast positioning */
+/* Toast positioning — top-center so transient feedback stays visible without
+   covering the form controls the user is filling in. !important because every
+   page also puts Bootstrap's top-0/end-0 utility classes on the container. */
 #toastContainer {
-  position: fixed;
-  top: 20px;
-  right: 20px;
-  z-index: 1050;
+  position: fixed !important;
+  top: 16px !important;
+  left: 50% !important;
+  right: auto !important;
+  bottom: auto !important;
+  transform: translateX(-50%);
+  width: min(92vw, 420px);
+  max-width: 420px;
+  z-index: 1090;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  pointer-events: none;
+}
+
+#toastContainer .toast {
+  width: 100%;
+  margin: 0 !important;
+  pointer-events: auto;
 }
 
 /* Table improvements
