@@ -27,7 +27,7 @@ final class Validator
     public const NAME_MIN_LENGTH = 2;
     public const NAME_MAX_LENGTH = 150;
     public const EMAIL_MAX_LENGTH = 190;
-    public const PASSWORD_MIN_BYTES = 8;
+    public const PASSWORD_MIN_BYTES = 10;
     public const PASSWORD_MAX_BYTES = 72;
     public const DESCRIPTOR_LENGTH = 128;
     public const MAX_DATABASE_ID = 4294967295;
@@ -179,8 +179,14 @@ final class Validator
         if ($length > self::PASSWORD_MAX_BYTES) {
             self::weak($field, sprintf('must be %d bytes or fewer.', self::PASSWORD_MAX_BYTES));
         }
-        if (preg_match('/[A-Za-z]/', $value) !== 1 || preg_match('/[0-9]/', $value) !== 1) {
-            self::weak($field, 'must contain at least one letter and one digit.');
+        if (preg_match('/[a-z]/', $value) !== 1 || preg_match('/[A-Z]/', $value) !== 1) {
+            self::weak($field, 'must contain both uppercase and lowercase letters.');
+        }
+        if (preg_match('/[0-9]/', $value) !== 1) {
+            self::weak($field, 'must contain at least one number.');
+        }
+        if (preg_match('/[^A-Za-z0-9]/', $value) !== 1) {
+            self::weak($field, 'must contain at least one symbol.');
         }
 
         return $value;

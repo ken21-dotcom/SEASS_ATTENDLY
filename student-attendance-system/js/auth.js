@@ -301,6 +301,7 @@ async function registerAccount(student) {
 
   const payload = {
     firstName: String(data.firstName || '').trim(),
+    middleName: String(data.middleName || '').trim(),
     lastName: String(data.lastName || '').trim(),
     email: String(data.email || '').trim().toLowerCase(),
     school: school,
@@ -436,7 +437,7 @@ document.addEventListener('DOMContentLoaded', function () {
           passErr.style.display = 'block';
         }
         if (typeof showToast === 'function') {
-          showToast('danger', message);
+          showToast('error', message);
         }
       } finally {
         loginInFlight = false;
@@ -691,8 +692,7 @@ document.addEventListener('DOMContentLoaded', function () {
         '<option value="1">1st Year</option>' +
         '<option value="2">2nd Year</option>' +
         '<option value="3">3rd Year</option>' +
-        '<option value="4">4th Year</option>' +
-        '<option value="5">5th Year</option>';
+        '<option value="4">4th Year</option>';
     }
 
     if (deptSelect && courseSelect) {
@@ -714,23 +714,30 @@ document.addEventListener('DOMContentLoaded', function () {
     const strengthBar = document.getElementById('signupStrength');
     const strengthLabel = document.getElementById('signupStrengthLabel');
 
+    // Mirrors Validator::password() in the API: 10+ characters with upper
+    // and lower case, a number and a symbol. The four bars track the four
+    // requirement groups so the meter cannot say "Strong" for a password
+    // the server will reject.
     function updateStrengthMeter() {
       if (!passInput || !strengthBar || !strengthLabel) return;
       const val = passInput.value;
+      const checks = typeof passwordPolicy === 'function'
+        ? passwordPolicy(val)
+        : { length: val.length >= 10, upper: /[A-Z]/.test(val), lower: /[a-z]/.test(val), number: /[0-9]/.test(val), symbol: /[^A-Za-z0-9]/.test(val) };
       let score = 0;
-      if (val.length >= 8) score++;
-      if (/[A-Z]/.test(val)) score++;
-      if (/[0-9]/.test(val)) score++;
-      if (/[^A-Za-z0-9]/.test(val)) score++;
+      if (checks.length) score++;
+      if (checks.upper && checks.lower) score++;
+      if (checks.number) score++;
+      if (checks.symbol) score++;
 
       if (val.length === 0) score = 0;
       else if (score === 0) score = 1;
 
       strengthBar.setAttribute('data-level', score);
       const labels = [
-        '8+ characters required with a letter and number',
-        'Weak password',
-        'Fair password',
+        '10+ characters, upper and lower case, a number and a symbol',
+        'Weak — add the missing character types',
+        'Fair password — almost there',
         'Good password',
         'Strong password'
       ];
@@ -745,6 +752,7 @@ document.addEventListener('DOMContentLoaded', function () {
       e.preventDefault();
       // Basic validation
       const firstName = document.getElementById('signup-first-name-field')?.value.trim();
+      const middleName = document.getElementById('signup-middle-name-field')?.value.trim() || '';
       const lastName = document.getElementById('signup-last-name-field')?.value.trim();
       const email = document.getElementById('signup-email-field')?.value.trim();
       const department = deptSelect?.value;
@@ -771,6 +779,7 @@ document.addEventListener('DOMContentLoaded', function () {
       }
 
       markField('signup-first-name-field', firstName);
+      markField('signup-middle-name-field', middleName.length <= 100);
       markField('signup-last-name-field', lastName);
       markField('signup-email-field', email && email.includes('@'));
       markField('signupSchool', department); markField('signupDepartment', department);
@@ -778,7 +787,9 @@ document.addEventListener('DOMContentLoaded', function () {
       markField('signupYear', yearLevel);
       markField('signup-student-id-field', studentIdNumber);
       // Block removed
-      markField('signup-password-field', password && password.length >= 8);
+      markField('signup-password-field', password && (typeof isStrongPassword === 'function'
+        ? isStrongPassword(password)
+        : (password.length >= 10 && /[a-z]/.test(password) && /[A-Z]/.test(password) && /[0-9]/.test(password) && /[^A-Za-z0-9]/.test(password))));
       markField('signup-confirm-field', password === confirmPassword);
 
       const termsCheck = document.getElementById('signup-terms');
@@ -799,13 +810,13 @@ document.addEventListener('DOMContentLoaded', function () {
         if (isApiEnabled()) {
           response = await registerAccount({
             firstName: firstName,
+            middleName: middleName,
             lastName: lastName,
             email: email,
             department: department,
             program: program,
             yearLevel: yearLevel,
             studentIdNumber: studentIdNumber,
-            
             password: password
           });
           if (response === false) {
@@ -848,7 +859,7 @@ document.addEventListener('DOMContentLoaded', function () {
       } catch (error) {
         console.error('[signup] Error:', error);
         if (typeof showToast === 'function') {
-          showToast('danger', error.message || 'Could not create account. Please try again.');
+          showToast('error', error.message || 'Could not create account. Please try again.');
         }
       } finally {
         setFormBusy(signupForm, false);
@@ -895,7 +906,7 @@ document.addEventListener('DOMContentLoaded', function () {
         } catch (error) {
           if (otpInput) otpInput.classList.add('is-invalid');
           if (typeof showToast === 'function') {
-            showToast('danger', error.message || 'Invalid verification code.');
+            showToast('error', error.message || 'Invalid verification code.');
           }
         } finally {
           setFormBusy(otpForm, false);

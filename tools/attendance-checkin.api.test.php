@@ -574,6 +574,22 @@ try {
         same($publicA, (string) $stored->fetchColumn());
     });
 
+    // Students must verify their email before an administrator can approve
+    // them. Read the stored OTP (the mailer skips @example.test) and walk the
+    // real verification endpoint for both accounts.
+    $otpStmt = $db->prepare('SELECT email_otp FROM users WHERE id = :id');
+    foreach ([
+        [$studentAId, 'alpha.' . $suffix . '@example.test'],
+        [$studentBId, 'beta.' . $suffix . '@example.test'],
+    ] as [$verifyId, $verifyEmail]) {
+        $otpStmt->execute(['id' => $verifyId]);
+        $verify = http_client('POST', '/auth/verify-otp', [
+            'email' => $verifyEmail,
+            'otp'   => (string) $otpStmt->fetchColumn(),
+        ]);
+        same(200, $verify['status']);
+    }
+
     $admin = login('admin.' . $suffix . '@example.test', $password, $cookieJars);
     $approveA = http_client('PATCH', "/users/{$studentAId}/status", ['status' => 'active'], $admin['jar']);
     same(200, $approveA['status']);

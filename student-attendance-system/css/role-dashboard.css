@@ -488,6 +488,43 @@
   white-space: nowrap;
 }
 
+/* The sticky action cells must use the same surface as the surrounding row
+   and header. Painting them with --color-bg-card left a lighter vertical band
+   beside the Actions column in dark mode. */
+.data-table-wrapper .table > thead > tr > th:last-child {
+  background: color-mix(in srgb, var(--color-bg-input) 82%, var(--color-bg-body));
+}
+
+/* Pending registrations carry Approve and Reject side by side. They need the
+   same uncapped action cell as the roster; without it the shared 200px cap
+   clips Reject to an ellipsis and the buttons spill past the card edge. */
+.data-table-wrapper #pendingRegistrationsBody > tr > td:last-child {
+  position: sticky;
+  right: 0;
+  z-index: 2;
+  width: 1%;
+  max-width: none;
+  overflow: visible;
+  white-space: nowrap;
+  background-color: var(--color-bg-card);
+}
+
+/* Dark rows sit on the body surface, not the card, so the action cell has to
+   follow the theme's row surface to avoid a lighter frozen-column band. */
+[data-theme="dark"] .data-table-wrapper .table > tbody > tr[data-kind="student"] > td:last-child,
+[data-theme="dark"] .data-table-wrapper #pendingRegistrationsBody > tr > td:last-child {
+  background-color: var(--color-bg-body);
+}
+
+/* Status pills read as one unit: icon and label share a baseline and a
+   consistent gap instead of relying on an inline margin. */
+#pendingRegistrationsBody .badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
 /* ── Card header for tables ── */
 .role-card-header {
   display: flex;

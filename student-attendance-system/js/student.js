@@ -373,8 +373,8 @@ async function initProfilePage(user) {
         showToast('error', 'New passwords do not match.');
         return;
       }
-      if (newPassword.length < 8 || !/[A-Za-z]/.test(newPassword) || !/\d/.test(newPassword)) {
-        showToast('error', 'New password must be at least 8 characters and include a letter and a number.');
+      if (typeof isStrongPassword === 'function' ? !isStrongPassword(newPassword) : !(newPassword.length >= 10 && /[a-z]/.test(newPassword) && /[A-Z]/.test(newPassword) && /\d/.test(newPassword) && /[^A-Za-z0-9]/.test(newPassword))) {
+        showToast('error', 'New password must be at least 10 characters with upper and lower case, a number and a symbol.');
         return;
       }
 

@@ -561,8 +561,31 @@ body.notification-open { overflow: hidden; }
   .notification-panel { right: 16px; left: 16px; width: auto; }
 }
 
-/* ── Toast container (shared) ── */
-#toastContainer { position: fixed; top: 20px; right: 20px; z-index: 1050; }
+/* ── Toast container (shared) ──
+   Top-center, matching reset.css: stack above the content, never over the
+   form fields. !important overrides each page's top-0/end-0 utility classes. */
+#toastContainer {
+  position: fixed !important;
+  top: 16px !important;
+  left: 50% !important;
+  right: auto !important;
+  bottom: auto !important;
+  transform: translateX(-50%);
+  width: min(92vw, 420px);
+  max-width: 420px;
+  z-index: 1090;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  pointer-events: none;
+}
+
+#toastContainer .toast {
+  width: 100%;
+  margin: 0 !important;
+  pointer-events: auto;
+}
 
 /* ── Global search bar (from dashboards) ── */
 .global-search {

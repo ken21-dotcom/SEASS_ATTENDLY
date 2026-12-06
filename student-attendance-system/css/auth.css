@@ -1472,6 +1472,13 @@ body {
   gap: 0 12px;
 }
 
+/* Personal-details row carries first, middle and last name.
+   minmax(0, 1fr) lets the tracks shrink below the inputs' intrinsic width
+   instead of overflowing the 420px form. */
+.auth-form-row--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 /* ── Selects ──
    The <select> carries .form-control rather than .form-select so it
    inherits the exact input styling above — same border, padding, focus
@@ -1897,36 +1904,66 @@ body {
    Toast Variants — login-page toasts
    ======================================== */
 
-/* Error toast — dark red for "Invalid email or password" (light mode) */
+/* Error toast — solid danger surface, white text (6.4:1 contrast).
+   The old pale pink fill read as "white" against the cream auth panel. */
 .toast-error {
-  background: #f8d7da !important;
-  color: #9d1c24 !important;
-  border-left: 5px solid #dc3545;
-  box-shadow: 0 6px 18px rgba(220, 53, 69, .18);
-}
-
-.toast-error .toast-body {
-  font-weight: 600;
+  background: #b42318 !important;
+  color: #ffffff !important;
+  border-left: 5px solid #f97066;
+  box-shadow: 0 10px 24px rgba(180, 35, 24, .28);
 }
 
 .toast-error .btn-close {
-  filter: invert(12%) sepia(80%) saturate(4000%) hue-rotate(351deg) brightness(85%) contrast(110%);
+  filter: invert(1) grayscale(1) brightness(2);
+  opacity: .85;
 }
 
-/* Success toast — dark green for "Login successful" (light mode) */
+/* Success toast — solid green, white text (5.9:1 contrast) */
 .toast-success {
-  background: #d7f5e5 !important;
-  color: #0b7f58 !important;
-  border-left: 5px solid #0e9f6e;
-  box-shadow: 0 6px 18px rgba(14, 159, 110, .18);
-}
-
-.toast-success .toast-body {
-  font-weight: 600;
+  background: #067647 !important;
+  color: #ffffff !important;
+  border-left: 5px solid #47cd89;
+  box-shadow: 0 10px 24px rgba(6, 118, 71, .24);
 }
 
 .toast-success .btn-close {
-  filter: invert(30%) sepia(80%) saturate(600%) hue-rotate(120deg) brightness(80%) contrast(90%);
+  filter: invert(1) grayscale(1) brightness(2);
+  opacity: .85;
+}
+
+/* Neutral info — dark slate, white text */
+.toast-info {
+  background: #1d2939 !important;
+  color: #ffffff !important;
+  border-left: 5px solid #98a2b3;
+  box-shadow: 0 10px 24px rgba(16, 24, 40, .22);
+}
+
+.toast-info .btn-close {
+  filter: invert(1) grayscale(1) brightness(2);
+  opacity: .85;
+}
+
+/* Shared toast body: icon + message, readable at any length */
+.toast .toast-body {
+  display: flex;
+  align-items: flex-start;
+  gap: .55rem;
+  padding: .8rem .9rem;
+  font-weight: 600;
+  font-size: .9375rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.toast .toast-icon {
+  flex: 0 0 auto;
+  margin-top: .12rem;
+  font-size: 1rem;
+}
+
+.toast .btn-close {
+  margin-right: .65rem;
 }
 
 /* NOTE: The "kiosk quick-link" block that used to live here

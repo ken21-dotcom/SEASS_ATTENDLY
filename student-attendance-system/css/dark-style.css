@@ -101,8 +101,12 @@
   --bs-primary: #0e9f6e;
   --bs-primary-rgb: 14, 159, 110;
   --bs-success-bg: #064e3b;
+  --bs-success-bg-subtle: #0a2a1f;
+  --bs-success-border-subtle: #1f5a45;
   --bs-success-text-emphasis: #19e6cf;
   --bs-warning-bg: #422006;
+  --bs-warning-bg-subtle: #2a250f;
+  --bs-warning-border-subtle: #6b5718;
   --bs-warning-text-emphasis: #fbbf24;
   --bs-danger-bg: #450a0a;
   --bs-danger-text-emphasis: #f87171;

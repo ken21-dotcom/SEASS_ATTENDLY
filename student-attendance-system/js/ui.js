@@ -138,13 +138,20 @@ function showToast(type, message, options) {
     }
   }
 
+  // Accept both 'error' and 'danger': callers sometimes send 'danger', which
+  // fell through to the neutral info variant and rendered a white toast.
+  const isError = type === 'error' || type === 'danger';
   const variantClass = type === 'success' ? 'toast-success'
-                     : type === 'error'   ? 'toast-error'
+                     : isError            ? 'toast-error'
                      : 'toast-info';
+  const iconClass = type === 'success' ? 'bi-check-circle-fill'
+                  : isError            ? 'bi-exclamation-triangle-fill'
+                  : 'bi-info-circle-fill';
+  const autoHideMs = isError ? 5000 : 3000;
 
   const toastEl = document.createElement('div');
   toastEl.className = `toast align-items-center border-0 ${variantClass}`;
-  toastEl.setAttribute('role', 'alert');
+  toastEl.setAttribute('role', isError ? 'alert' : 'status');
   toastEl.style.marginBottom = '0.5rem';
   if (persistent) {
     toastEl.classList.add('toast-persistent');
@@ -153,14 +160,14 @@ function showToast(type, message, options) {
   }
   toastEl.innerHTML = `
     <div class="d-flex">
-      <div class="toast-body">${escapeHtml(message)}</div>
+      <div class="toast-body"><i class="bi ${iconClass} toast-icon" aria-hidden="true"></i><span>${escapeHtml(message)}</span></div>
       <button type="button" class="btn-close me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
     </div>
   `;
   container.appendChild(toastEl);
   if (window.bootstrap && window.bootstrap.Toast) {
     const toast = new window.bootstrap.Toast(toastEl, {
-      delay: persistent ? 0 : 3000,
+      delay: persistent ? 0 : autoHideMs,
       autohide: !persistent,
     });
     toast.show();
@@ -176,7 +183,7 @@ function showToast(type, message, options) {
   if (persistent) {
     toastEl.querySelector('.btn-close').addEventListener('click', () => clearPersistentToast(record));
   } else {
-    window.setTimeout(() => toastEl.remove(), 3000);
+    window.setTimeout(() => toastEl.remove(), autoHideMs);
   }
 }
 
@@ -1122,4 +1129,27 @@ function initGlobalSearch(links) {
       input.focus();
     });
   }
+}
+
+/**
+ * Shared password policy, mirrored by Validator::password() in the API.
+ * One definition keeps signup, reset and change-password from drifting.
+ *
+ * @param {string} value
+ * @returns {{length:boolean, upper:boolean, lower:boolean, number:boolean, symbol:boolean}}
+ */
+function passwordPolicy(value) {
+  var text = String(value || '');
+  return {
+    length: text.length >= 10,
+    upper: /[A-Z]/.test(text),
+    lower: /[a-z]/.test(text),
+    number: /[0-9]/.test(text),
+    symbol: /[^A-Za-z0-9]/.test(text)
+  };
+}
+
+function isStrongPassword(value) {
+  var checks = passwordPolicy(value);
+  return checks.length && checks.upper && checks.lower && checks.number && checks.symbol;
 }

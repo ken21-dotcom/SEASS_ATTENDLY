@@ -126,6 +126,7 @@ function attendly_route(string $path, string $method, array $ctx): array
             $body = Response::body();
             return $repo->registerStudent([
                 'firstName'       => Response::requireString($body, 'firstName'),
+                'middleName'      => (string) ($body['middleName'] ?? ''),
                 'lastName'        => Response::requireString($body, 'lastName'),
                 'studentIdNumber' => Response::requireString($body, 'studentIdNumber'),
                 'email'           => Response::requireString($body, 'email'),

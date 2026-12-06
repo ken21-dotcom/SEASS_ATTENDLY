@@ -175,20 +175,20 @@ test('kiosk student id rejects incomplete and malformed values', function (): vo
 });
 
 test('password accepts a policy-compliant value', function (): void {
-    same('Password1', Validator::password('Password1'));
+    same('Password1!', Validator::password('Password1!'));
 });
 
 test('password preserves surrounding whitespace', function (): void {
-    same('  space pass1  ', Validator::password('  space pass1  '));
+    same('  Space pass1!  ', Validator::password('  Space pass1!  '));
 });
 
 test('password accepts exactly 72 bytes', function (): void {
-    $password = str_repeat('a', Validator::PASSWORD_MAX_BYTES - 1) . '1';
+    $password = 'A' . str_repeat('a', Validator::PASSWORD_MAX_BYTES - 3) . '1!';
     same($password, Validator::password($password));
 });
 
-test('password rejects fewer than 8 bytes', function (): void {
-    validationFailure('weak_password', fn() => Validator::password('Pass1'), 'at least 8');
+test('password rejects fewer than 10 bytes', function (): void {
+    validationFailure('weak_password', fn() => Validator::password('Pass1!'), 'at least 10');
 });
 
 test('password rejects more than 72 bytes', function (): void {
@@ -199,12 +199,17 @@ test('password rejects more than 72 bytes', function (): void {
     );
 });
 
-test('password requires a letter', function (): void {
-    validationFailure('weak_password', fn() => Validator::password('12345678'), 'one letter and one digit');
+test('password requires both letter cases', function (): void {
+    validationFailure('weak_password', fn() => Validator::password('password1!'), 'uppercase and lowercase');
+    validationFailure('weak_password', fn() => Validator::password('PASSWORD1!'), 'uppercase and lowercase');
 });
 
-test('password requires a digit', function (): void {
-    validationFailure('weak_password', fn() => Validator::password('abcdefgh'), 'one letter and one digit');
+test('password requires a number', function (): void {
+    validationFailure('weak_password', fn() => Validator::password('Password!!'), 'at least one number');
+});
+
+test('password requires a symbol', function (): void {
+    validationFailure('weak_password', fn() => Validator::password('Password12'), 'at least one symbol');
 });
 
 test('password rejects an empty string', function (): void {

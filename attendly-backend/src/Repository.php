@@ -225,10 +225,8 @@ final class Repository
         if ($viewer !== null && $viewer['role'] === 'student') {
             $stmt = $this->db->prepare(
                 'SELECT u.id, u.public_id, u.role, u.email, u.display_name, u.status,
-                        u.must_change_password,
-                        s.student_id_number, s.first_name, s.last_name, s.school, s.program, s.year_level,
-                        s.fingerprint_template,
-                        s.approved_by, s.approved_at
+                        u.must_change_password, u.email_verified_at,
+                        s.*
                  FROM users u
                  LEFT JOIN students s ON s.user_id = u.id
                  WHERE u.id = :id'
@@ -256,10 +254,8 @@ final class Repository
         }
 
         $sql = 'SELECT u.id, u.public_id, u.role, u.email, u.display_name, u.status,
-                       u.must_change_password,
-                       s.student_id_number, s.first_name, s.last_name, s.school, s.program, s.year_level,
-                       s.fingerprint_template,
-                       s.approved_by, s.approved_at,
+                       u.must_change_password, u.email_verified_at,
+                       s.*,
                        o.position, o.status AS officer_status
                 FROM users u
                 LEFT JOIN students s ON s.user_id = u.id
@@ -287,6 +283,10 @@ final class Repository
     public function registerStudent(array $input): array
     {
         $firstName       = Validator::name($input['firstName'] ?? null, 'firstName');
+        $middleName      = trim((string) ($input['middleName'] ?? ''));
+        if ($middleName !== '') {
+            $middleName = Validator::name($middleName, 'middleName');
+        }
         $lastName        = Validator::name($input['lastName'] ?? null, 'lastName');
         $studentIdNumber = Validator::studentIdNumber($input['studentIdNumber'] ?? null);
         $email           = Validator::email($input['email'] ?? null);
@@ -302,6 +302,7 @@ final class Repository
 
         $this->assertMaxLength($studentIdNumber, 30, 'studentIdNumber');
         $this->assertMaxLength($firstName, 100, 'firstName');
+        $this->assertMaxLength($middleName, 100, 'middleName');
         $this->assertMaxLength($lastName, 100, 'lastName');
         $this->assertMaxLength($email, 190, 'email');
         $this->assertMaxLength($school, 100, 'school');
@@ -330,16 +331,20 @@ final class Repository
         $existingMatches = $existingStmt->fetchAll();
 
         foreach ($existingMatches as $existing) {
-            if (strtolower((string) ($existing['status'] ?? '')) !== 'pending') {
-                $emailMatches = strtolower((string) ($existing['email'] ?? '')) === strtolower($email);
-                $studentIdMatches = (string) ($existing['student_id_number'] ?? '') === $studentIdNumber;
-                if ($emailMatches && !$studentIdMatches) {
-                    Response::fail('duplicate_email', 'This email is already registered.', 409);
-                }
-                if (!$emailMatches && $studentIdMatches) {
-                    Response::fail('duplicate_student_id', 'This Student ID is already in use.', 409);
-                }
-                Response::fail('duplicate', 'That email or student ID number is already registered.', 409);
+            $emailMatches = strtolower((string) ($existing['email'] ?? '')) === strtolower($email);
+            $studentIdMatches = (string) ($existing['student_id_number'] ?? '') === $studentIdNumber;
+            $isPending = strtolower((string) ($existing['status'] ?? '')) === 'pending';
+
+            // A student ID belongs to exactly one person, pending or not. A
+            // second email claiming it used to slip through because pending
+            // rows skipped every duplicate check, which left two pending
+            // registrations for the same student (a retyped email plus a new
+            // ID) in the approval queue.
+            if ($studentIdMatches && !$emailMatches) {
+                Response::fail('duplicate_student_id', 'This Student ID is already in use.', 409);
+            }
+            if ($emailMatches && !$isPending) {
+                Response::fail('duplicate_email', 'This email is already registered.', 409);
             }
         }
 
@@ -365,36 +370,20 @@ final class Repository
             if ($isResendingPending) {
                 $userId = (int) $pendingUser['id'];
 
-                // Refresh the pending profile and credentials so a repeated
-                // registration with the same email/ID remains current.
+                // A repeated signup for an email that is still pending only
+                // reissues the OTP. The stored password and student profile
+                // are deliberately untouched: the caller has not proven
+                // ownership of the mailbox, so letting them replace those
+                // values would hand the account to anyone who knows the
+                // pending email.
                 $this->db->prepare(
                     'UPDATE users
-                        SET email = :email, display_name = :display_name,
-                            password_hash = :hash, status = \'pending\',
-                            email_otp = :otp, otp_expires_at = :otp_expires_at
+                        SET email_otp = :otp, otp_expires_at = :otp_expires_at
                       WHERE id = :id'
                 )->execute([
                     'id' => $userId,
-                    'email' => $email,
-                    'display_name' => $displayName,
-                    'hash' => password_hash($password, PASSWORD_DEFAULT),
                     'otp' => $otp,
                     'otp_expires_at' => $otpExpiresAt,
-                ]);
-
-                $this->db->prepare(
-                    'UPDATE students SET
-                        student_id_number = :idnum, first_name = :first, last_name = :last,
-                        school = :school, program = :program, year_level = :year
-                      WHERE user_id = :uid'
-                )->execute([
-                    'uid' => $userId,
-                    'idnum' => $studentIdNumber,
-                    'first' => $firstName,
-                    'last' => $lastName,
-                    'school' => $school,
-                    'program' => $program,
-                    'year' => $yearLevel,
                 ]);
 
                 $publicIdStmt = $this->db->prepare('SELECT public_id FROM users WHERE id = :id');
@@ -426,16 +415,17 @@ final class Repository
 
                 $profile = $this->db->prepare(
                     'INSERT INTO students
-                        (user_id, student_id_number, first_name, last_name, school,
+                        (user_id, student_id_number, first_name, middle_name, last_name, school,
                          program, year_level)
                      VALUES
-                        (:uid, :idnum, :first, :last, :school,
+                        (:uid, :idnum, :first, :middle, :last, :school,
                          :program, :year)'
                 );
                 $profile->execute([
                     'uid' => $userId,
                     'idnum' => $studentIdNumber,
                     'first' => $firstName,
+                    'middle' => $middleName !== '' ? $middleName : null,
                     'last' => $lastName,
                     'school' => $school,
                     'program' => $program,
@@ -534,7 +524,7 @@ final class Repository
 
             // Clearing and consuming the OTP is atomic with the row lock.
             $update = $this->db->prepare(
-                'UPDATE users SET email_otp = NULL, otp_expires_at = NULL
+                'UPDATE users SET email_otp = NULL, otp_expires_at = NULL, email_verified_at = NOW()
                  WHERE id = :id AND email_otp = :otp'
             );
             $update->execute(['id' => (int) $user['id'], 'otp' => $otp]);
@@ -564,7 +554,7 @@ final class Repository
     {
         $stmt = $this->db->prepare(
             'SELECT u.id, u.public_id, u.role, u.email, u.contact_number, u.last_password_change,
-                    u.status, u.must_change_password,
+                    u.status, u.must_change_password, u.email_verified_at,
                     s.student_id_number, s.first_name, s.last_name, s.school, s.program, s.year_level,
                     s.fingerprint_template,
                     s.approved_by, s.approved_at,
@@ -1155,7 +1145,7 @@ final class Repository
         $this->db->beginTransaction();
         try {
             $stmt = $this->db->prepare(
-                'SELECT id, role, status FROM users WHERE id = :id FOR UPDATE'
+                'SELECT id, role, status, email_verified_at FROM users WHERE id = :id FOR UPDATE'
             );
             $stmt->execute(['id' => $userId]);
             $user = $stmt->fetch();
@@ -1163,6 +1153,20 @@ final class Repository
             if ($user === false) {
                 $this->db->rollBack();
                 Response::fail('not_found', 'User not found.', 404);
+            }
+
+            // Only a verified mailbox may become an active student account.
+            // Rejecting or deactivating an unverified registration is still
+            // allowed, so administrators can clear bad rows from the queue.
+            if ($user['role'] === 'student'
+                && $nextStatus === 'active'
+                && ($user['email_verified_at'] ?? null) === null) {
+                $this->db->rollBack();
+                Response::fail(
+                    'email_not_verified',
+                    'This student has not verified their email address yet. They must enter the OTP before the account can be approved.',
+                    409
+                );
             }
 
             $currentStatus = (string) $user['status'];
@@ -1768,7 +1772,7 @@ final class Repository
                  VALUES
                     (:public_id, :name, :description, :date, :start, :end,
                      :checkout_open, :checkout_close,
-                     :venue, :type, :category, :semester, :target_department, :attendance_type, \'scheduled\', :created_by)'
+                     :venue, :type, :category, :semester, :target_school, :attendance_type, \'scheduled\', :created_by)'
             );
             PublicIdGenerator::insertWithRetry(
                 fn (int $offset): string => PublicIdGenerator::nextForEvent($this->db, $offset),
@@ -1786,7 +1790,7 @@ final class Repository
                         'type'           => $type,
                         'category'       => $category,
                         'semester'       => $semester,
-                        'target_school' => $targetSchool,
+                        'target_school' => $targetDepartment,
                         'attendance_type' => $attendanceType,
                         'created_by'     => $actor['id'],
                     ]);
@@ -1823,7 +1827,7 @@ final class Repository
     {
         $existingStmt = $this->db->prepare(
             'SELECT id, name, description, event_date, start_time, end_time, venue,
-                    event_type, event_category, semester, target_department, attendance_type
+                    event_type, event_category, semester, target_school, attendance_type
              FROM events WHERE id = :id'
         );
         $existingStmt->execute(['id' => $eventId]);
@@ -3655,6 +3659,8 @@ final class Repository
             'status'             => $row['status'],
             'mustChangePassword' => (bool) (int) ($row['must_change_password'] ?? 0),
             'studentIdNumber'    => $row['student_id_number'] ?? null,
+            'middleName'         => $row['middle_name'] ?? null,
+            'emailVerified'      => ($row['email_verified_at'] ?? null) !== null,
             'school'             => $department,
             'department'         => $department,
             'program'            => $program,
@@ -3697,7 +3703,7 @@ final class Repository
             'message' => $this->eventAnnouncementMessage($name, $venue, $date, $start),
             'event_id' => $eventId,
             'target_audience' => $targetDepartment,
-            'target_school' => $targetSchool,
+            'target_school' => $targetDepartment,
         ]);
     }
 

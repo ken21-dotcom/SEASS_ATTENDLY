@@ -175,9 +175,9 @@ export function initResetPasswordFlow(options) {
       }
       if (otpInput) otpInput.classList.remove('is-invalid');
 
-      if (newPwd.length < 8 || !/[a-zA-Z]/.test(newPwd) || !/\d/.test(newPwd)) {
+      if (typeof isStrongPassword === 'function' ? !isStrongPassword(newPwd) : !(newPwd.length >= 10 && /[a-z]/.test(newPwd) && /[A-Z]/.test(newPwd) && /\d/.test(newPwd) && /[^A-Za-z0-9]/.test(newPwd))) {
         if (newPwdInput) newPwdInput.classList.add('is-invalid');
-        showError('Password must be at least 8 characters with a letter and a number.');
+        showError('Password must be at least 10 characters with upper and lower case, a number and a symbol.');
         return;
       }
       if (newPwdInput) newPwdInput.classList.remove('is-invalid');

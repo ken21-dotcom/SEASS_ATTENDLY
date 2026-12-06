@@ -259,12 +259,15 @@ function initAdminManageOfficers() {
         ['officerLastName', lastName, 'Please enter the officer\'s last name.'],
         ['officerEmail', email, 'Please enter a valid email address.'],
         ['officerPosition', position, 'Please enter the officer\'s position.'],
-        ['officerPassword', password, 'Temporary password must be at least 8 characters.']
+        ['officerPassword', password, 'Temporary password must be at least 10 characters with upper and lower case, a number and a symbol.']
       ];
       var firstInvalid = null;
       requiredFields.forEach(function (entry) {
         var field = document.getElementById(entry[0]);
-        var valid = entry[1].length > 0 && (entry[0] !== 'officerPassword' || entry[1].length >= 8);
+        var officerPasswordOk = typeof isStrongPassword === 'function'
+          ? isStrongPassword(entry[1])
+          : (entry[1].length >= 10 && /[a-z]/.test(entry[1]) && /[A-Z]/.test(entry[1]) && /[0-9]/.test(entry[1]) && /[^A-Za-z0-9]/.test(entry[1]));
+        var valid = entry[1].length > 0 && (entry[0] !== 'officerPassword' || officerPasswordOk);
         if (!valid) {
           if (typeof setInlineFieldError === 'function') setInlineFieldError(field, entry[2]);
           firstInvalid = firstInvalid || field;
@@ -431,7 +434,7 @@ function loadPendingRegistrations() {
   var refreshBtn = document.getElementById('refreshPendingRegistrations');
   var requestId = ++pendingRegistrationsRequest;
 
-  tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">Loading pending registrations…</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">Loading pending registrations…</td></tr>';
   if (refreshBtn) refreshBtn.disabled = true;
 
   api.listUsers('pending', 'student').then(function (students) {
@@ -439,19 +442,29 @@ function loadPendingRegistrations() {
     mergeCachedUsers(students);
     if (countEl) countEl.textContent = students.length;
     if (!students.length) {
-      tbody.innerHTML = emptyTableRow(5, 'No pending registrations', 'New student sign-ups will appear here.', 'bi-person-check');
+      tbody.innerHTML = emptyTableRow(6, 'No pending registrations', 'New student sign-ups will appear here.', 'bi-person-check');
       return;
     }
     tbody.innerHTML = students.map(function (student) {
       var detail = [student.program, student.yearLevel ? getStudentYearLabel(student.yearLevel) : '']
         .filter(function (part) { return !!part; }).join(' · ');
+      var verified = student.emailVerified === true;
+      // Approval stays disabled until the OTP has been entered. The server
+      // enforces the same rule, so a bypassed click still cannot activate an
+      // unverified account.
+      var approveButton = verified
+        ?           '<button class="btn btn-sm btn-success me-2" type="button" onclick="approvePendingStudent(\'' + escapeHtml(student.id) + '\')"><i class="bi bi-check-lg"></i> Approve</button>'
+        :           '<button class="btn btn-sm btn-success me-2" type="button" disabled title="Email not verified yet" aria-label="Approve disabled: email not verified yet"><i class="bi bi-check-lg"></i> Approve</button>';
       return '<tr>' +
         '<td>' + escapeHtml(student.name) + '</td>' +
         '<td>' + escapeHtml(student.studentIdNumber || '—') + '</td>' +
-        '<td>' + escapeHtml(student.email) + '</td>' +
+        '<td title="' + escapeHtml(student.email) + '">' + escapeHtml(student.email) + '</td>' +
+        '<td>' + (verified
+          ? '<span class="badge bg-success-subtle text-success-emphasis border border-success-subtle"><i class="bi bi-patch-check"></i>Verified</span>'
+          : '<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle"><i class="bi bi-exclamation-circle"></i>Unverified</span>') + '</td>' +
         '<td>' + escapeHtml(detail || '—') + '</td>' +
         '<td>' +
-          '<button class="btn btn-sm btn-success me-1" onclick="approvePendingStudent(\'' + escapeHtml(student.id) + '\')"><i class="bi bi-check-lg"></i> Approve</button>' +
+          approveButton +
           '<button class="btn btn-sm btn-outline-danger" onclick="rejectPendingStudent(\'' + escapeHtml(student.id) + '\')"><i class="bi bi-x-lg"></i> Reject</button>' +
         '</td>' +
         '</tr>';
@@ -459,7 +472,7 @@ function loadPendingRegistrations() {
   }).catch(function (error) {
     if (requestId !== pendingRegistrationsRequest) return;
     if (countEl) countEl.textContent = '—';
-    tbody.innerHTML = '<tr><td colspan="5" class="text-center text-danger py-4">' +
+    tbody.innerHTML = '<tr><td colspan="6" class="text-center text-danger py-4">' +
       escapeHtml(accountErrorMessage(error, 'Could not load pending registrations.')) + '</td></tr>';
   }).then(function () {
     if (requestId === pendingRegistrationsRequest && refreshBtn) refreshBtn.disabled = false;
